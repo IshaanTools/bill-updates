@@ -29,6 +29,21 @@
   #sheet.mode-air .grid.air{display:grid}
   #sheet.mode-air table.air{display:table}
   #sheet.mode-air tr.air,#sheet.mode-air .terms p.duty{display:none}
+  /* Out-Station trip invoice */
+  #sheet .trip{display:none}
+  #sheet.mode-trip .duty{display:none}
+  #sheet.mode-trip .trip{display:block}
+  #sheet.mode-trip .grid.trip{display:grid}
+  #sheet.mode-trip .pack.trip{display:flex}
+  #sheet.mode-trip table.trip{display:table}
+  #sheet.mode-trip .terms p.duty{display:block}
+  .mode button:not(:first-child){border-left:0}
+  #sheet .pack.trip input.s{width:62px}
+  #tblTrip td small{display:block;font-size:10px;color:var(--mut);margin-top:1px;letter-spacing:.2px}
+  #tblTrip tbody td:last-child{width:27%}
+  #tblTrip tbody td:nth-child(2),#tblTrip tbody td:nth-child(3){text-align:center;font-weight:600;color:var(--ink);white-space:nowrap}
+  #tblTrip thead th:nth-child(2),#tblTrip thead th:nth-child(3){text-align:center}
+  #tblTrip thead th{padding:12px 14px}#tblTrip tbody td{padding:7px 14px}
 
   /* ---------- Sheet ---------- */
   .sheet{max-width:794px;margin:14px auto 34px;background:#fff;box-shadow:0 18px 50px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.08);overflow:hidden;border-radius:4px;position:relative}
@@ -122,7 +137,7 @@
     body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .toolbar,.rates,.mode{display:none}
     input::-webkit-calendar-picker-indicator,input::-webkit-inner-spin-button,input::-webkit-clear-button{display:none!important;-webkit-appearance:none;appearance:none}
-    input[type=date],input[type=time]{-webkit-appearance:none;appearance:none}
+    input[type=date],input[type=time],select{-webkit-appearance:none;appearance:none}
     .sheet{box-shadow:none;margin:0;max-width:none;zoom:.82;width:calc(210mm / .82);page-break-inside:avoid;break-inside:avoid;border-radius:0}
     header{padding:28px 40px 22px}
     header::after{left:40px;right:40px}
@@ -148,6 +163,7 @@
 <div class="mode">
   <button id="mDuty" class="on" onclick="setMode('duty')">🚗 Duty Invoice</button>
   <button id="mAir" onclick="setMode('air')">✈️ Invoice</button>
+  <button id="mTrip" onclick="setMode('trip')">🧳 Out-Station</button>
 </div>
 
 <div class="toolbar">
@@ -213,6 +229,30 @@
       </div>
     </div>
 
+    <div class="grid trip">
+      <div>
+        <div class="row"><label>Customer Name</label><input id="tcust"></div>
+        <div class="row"><label>Driver Name</label><input id="tdriver"></div>
+        <div class="row"><label>Vehicle No.</label><input id="tvehicle"></div>
+        <div class="row"><label>From</label><input id="tfrom"></div>
+        <div class="row"><label>To (Destination)</label><input id="tto"></div>
+        <div class="row"><label>Trip Type</label><select id="ttype"><option>Round Trip</option><option>One Way</option></select></div>
+      </div>
+      <div>
+        <div class="row"><label>Trip Start Date</label><input id="tsd" type="date"></div>
+        <div class="row"><label>Trip End Date</label><input id="ted" type="date"></div>
+        <div class="row"><label>Total Days</label><input id="tdays" readonly></div>
+        <div class="row"><label>Starting KM</label><input id="tsKm" type="number" inputmode="decimal"></div>
+        <div class="row"><label>Closing KM</label><input id="tcKm" type="number" inputmode="decimal"></div>
+        <div class="row"><label>Actual KM Run</label><input id="taKm" inputmode="decimal"></div>
+      </div>
+    </div>
+
+    <div class="pack trip">
+      <span><b>Package :</b> Rate ₹<input class="s" id="trate" type="number" inputmode="decimal" value="15"> <b>/ km ×</b> <input class="s" id="tkmd" type="number" inputmode="decimal" value="300"> <b>km / day +</b> D.A ₹<input class="s" id="tda" type="number" inputmode="decimal" value="300"> <b>/ day</b></span>
+      <span><b>Per day :</b> <span id="tperDay" style="font-weight:700;color:var(--ink)"></span></span>
+    </div>
+
     <div class="pack duty">
       <span><b>Package :</b> <input class="s" id="pkgHr" type="number" value="8"> <b>Hrs. /</b> <input class="s" id="pkgKm" type="number" value="80"> <b>Km.</b></span>
       <span class="row" style="margin:0;flex:1;min-width:200px"><label>Other Charges :</label><input id="otherTop" type="number" inputmode="decimal"></span>
@@ -236,6 +276,15 @@
       <tbody>
         <tr><td>Fare</td><td><input class="amt" id="afare" type="number" inputmode="decimal"></td></tr>
         <tr><td>Toll / Parking</td><td><input class="amt" id="atollpark" type="number" inputmode="decimal"></td></tr>
+      </tbody>
+    </table>
+    <table class="trip" id="tblTrip">
+      <thead><tr><th>DESCRIPTION</th><th>QTY</th><th>RATE</th><th>AMOUNT (Rs.)</th></tr></thead>
+      <tbody>
+        <tr><td>Kilometer Charges<small id="tKmNote"></small></td><td id="tqKm"></td><td id="trKm"></td><td><input class="amt" id="tKmAmt" type="number" inputmode="decimal"></td></tr>
+        <tr><td>Driver Allowance (D.A.)<small>Per day allowance</small></td><td id="tqDa"></td><td id="trDa"></td><td><input class="amt" id="tDaAmt" type="number" inputmode="decimal"></td></tr>
+        <tr><td>Toll / Parking Charges</td><td>—</td><td>—</td><td><input class="amt" id="tToll" type="number" inputmode="decimal"></td></tr>
+        <tr><td>Other / Miscellaneous</td><td>—</td><td>—</td><td><input class="amt" id="tMisc" type="number" inputmode="decimal"></td></tr>
       </tbody>
     </table>
     <div class="total"><span>GRAND TOTAL</span><span>Rs. <span id="grand" style="border:0;min-width:0">0.00</span></span></div>
@@ -340,7 +389,28 @@ function calc(){
   // Charge calculators (rate x quantity). Typed amounts stay until a rate/quantity changes.
   setAuto('exKm',   num('xKm')*num('rExKm'));
   setAuto('exTime', hrs($('xTime').value)*num('rExTime'));
+  calcTrip();
   total();
+}
+/* ---------- Out-Station trip invoice: rate/km x km per day + D.A per day ---------- */
+function ymd(t){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(t||''); return m?Date.UTC(+m[1],m[2]-1,+m[3]):null; }
+function fr(x){ return Number.isInteger(x)?String(x):x.toFixed(2); }
+function inr0(x){ return '₹'+x.toLocaleString('en-IN',{maximumFractionDigits:2}); }
+function calcTrip(){
+  const a=ymd($('tsd').value), b=ymd($('ted').value);
+  const days=(a!=null&&b!=null&&b>=a)?Math.round((b-a)/864e5)+1:0;
+  $('tdays').value=days||'';
+  const rate=num('trate'), kd=num('tkmd'), da=num('tda');
+  // actual km run is typed by hand (no auto calculation)
+  const pk=days*kd, ak=num('taKm'), bk=Math.max(pk,ak);
+  $('tperDay').textContent=(rate||kd||da)?inr0(kd*rate+da):'';
+  $('tKmNote').textContent = !days&&!ak ? '' : (ak>pk ? 'Actual run '+fr(ak)+' km (package min '+fr(pk)+' km)' : days+' day'+(days==1?'':'s')+' × '+fr(kd)+' km'+(ak?' · actual run '+fr(ak)+' km':''));
+  $('tqKm').textContent = bk?fr(bk)+' km':'';
+  $('trKm').textContent = rate?'₹'+fr(rate)+' / km':'';
+  $('tqDa').textContent = days?days+' day'+(days==1?'':'s'):'';
+  $('trDa').textContent = da?'₹'+fr(da)+' / day':'';
+  setAuto('tKmAmt', bk*rate);
+  setAuto('tDaAmt', days*da);
 }
 function total(){
   let sum=0;
@@ -369,6 +439,13 @@ const chargeOf={rExKm:'exKm',rExTime:'exTime',xKm:'exKm',xTime:'exTime'};
   delete manual[chargeOf[id]]; calc();
 }));
 $('billNo').addEventListener('input',()=>store.set('billNo',$('billNo').value));
+['tsd','ted','trate','tkmd','tda'].forEach(id=>$(id).addEventListener('input',()=>{
+  if(['trate','tkmd','tda'].includes(id)) store.set(id,$(id).value);
+  delete manual.tKmAmt; delete manual.tDaAmt; calc();
+}));
+$('taKm').addEventListener('input',()=>{ delete manual.tKmAmt; calc(); });
+$('ttype').addEventListener('change',calc);
+['tKmAmt','tDaAmt'].forEach(id=>$(id).addEventListener('input',()=>{ manual[id]=$(id).value!==''; total(); }));
 
 /* Logo upload */
 $('logoFile').addEventListener('change',e=>{
@@ -381,12 +458,14 @@ function setLogo(src){ $('logoBox').innerHTML='<img src="'+src+'" alt="logo">'; 
 
 /* Invoice mode: duty / airport */
 function setMode(m){
-  const air = m==='air';
-  $('sheet').classList.toggle('mode-air',air);
-  $('mDuty').classList.toggle('on',!air);
-  $('mAir').classList.toggle('on',air);
-  $('badge').textContent = air ? 'INVOICE' : 'DUTY INVOICE';
-  document.title = (air?'Invoice':'Duty Invoice')+' - Thane Mumbai Tours & Travels';
+  if(!['duty','air','trip'].includes(m)) m='duty';
+  $('sheet').classList.toggle('mode-air',m==='air');
+  $('sheet').classList.toggle('mode-trip',m==='trip');
+  $('mDuty').classList.toggle('on',m==='duty');
+  $('mAir').classList.toggle('on',m==='air');
+  $('mTrip').classList.toggle('on',m==='trip');
+  $('badge').textContent = {duty:'DUTY INVOICE',air:'INVOICE',trip:'OUT-STATION INVOICE'}[m];
+  document.title = {duty:'Duty Invoice',air:'Invoice',trip:'Out-Station Invoice'}[m]+' - Thane Mumbai Tours & Travels';
   store.set('mode',m);
   total();
 }
@@ -395,7 +474,7 @@ function setMode(m){
 function newBill(){
   if(!confirm('Start a new bill? Current details will be cleared.')) return;
   document.querySelectorAll('.body input').forEach(i=>{
-    if(['pkgHr','pkgKm','rExKm','rExTime'].includes(i.id)) return;
+    if(['pkgHr','pkgKm','rExKm','rExTime','trate','tkmd','tda'].includes(i.id)) return;
     if(i.type!=='file') i.value='';
   });
   Object.keys(manual).forEach(k=>delete manual[k]);
@@ -403,6 +482,8 @@ function newBill(){
   $('billNo').value = isNaN(last) ? '' : last+1;
   store.set('billNo',$('billNo').value);
   $('date').value=todayStr();
+  $('tsd').value=$('ted').value=todayStr();
+  $('ttype').value='Round Trip';
   calc();
   window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -412,9 +493,9 @@ function doPrint(){ if(window.AndroidPrint){ AndroidPrint.print(); } else { wind
 
 /* Share PDF: builds the invoice PDF inside the app and opens the share sheet (WhatsApp, Gmail, Drive...) */
 function sharePdf(){
-  const air = $('sheet').classList.contains('mode-air');
+  const mode = $('sheet').classList.contains('mode-air') ? 'air' : $('sheet').classList.contains('mode-trip') ? 'trip' : 'duty';
   const bill = ($('billNo').value||'').trim();
-  const cust = ($(air?'acust':'cust').value||'').trim();
+  const cust = ($({duty:'cust',air:'acust',trip:'tcust'}[mode]).value||'').trim();
   const name = ['Invoice', bill, cust].filter(Boolean).join('_').replace(/[^A-Za-z0-9_-]+/g,'_').slice(0,60) || 'Invoice';
   if(window.AndroidShare){
     AndroidShare.sharePdf(name);
@@ -431,7 +512,9 @@ function sharePdf(){
   ['rExKm','rExTime'].forEach(id=>{ const v=store.get(id); if(v!==null && v!=='') $(id).value=v; });
   const b=store.get('billNo'); if(b) $('billNo').value=b;
   const lg=store.get('logo'); if(lg) setLogo(lg);
-  setMode(store.get('mode')==='air'?'air':'duty');
+  ['trate','tkmd','tda'].forEach(id=>{ const v=store.get(id); if(v!==null && v!=='') $(id).value=v; });
+  $('tsd').value=$('ted').value=todayStr();
+  setMode(store.get('mode'));
   calc();
 })();
 </script>
