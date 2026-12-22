@@ -157,6 +157,17 @@
     .terms{margin-top:12px;padding-top:8px}
   }
 </style>
+<style>
+#hist{position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.55);padding:16px;overflow:auto}
+#hist[hidden]{display:none}
+.hbox{max-width:560px;margin:0 auto;background:#fff;color:#000;border-radius:8px;padding:12px;font-family:sans-serif}
+.hhead,.hrow{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.hrow{border-top:1px solid #ddd;padding:8px 0}
+.hrow span{flex:1;font-size:14px}
+.hbox button{padding:6px 10px;border:1px solid #888;border-radius:6px;background:#eee;color:#000}
+#hsearch{width:100%;box-sizing:border-box;padding:8px;margin:10px 0}
+@media print{#hist{display:none!important}}
+</style>
 </head>
 <body>
 
@@ -170,6 +181,16 @@
   <button class="gold" onclick="doPrint()">🖨️ Print / Save PDF</button>
   <button class="gold" onclick="sharePdf()">📤 Share PDF</button>
   <button onclick="newBill()">➕ New Bill</button>
+  <button onclick="saveBill()">💾 Save</button>
+  <button onclick="openHistory()">📋 History</button>
+</div>
+
+<div id="hist" hidden>
+  <div class="hbox">
+    <div class="hhead"><b>Bill History</b><button onclick="$('hist').hidden=true">Close</button></div>
+    <input id="hsearch" type="search" placeholder="Search bill no, customer or date" oninput="renderHistory()">
+    <div id="hlist"></div>
+  </div>
 </div>
 
 <div class="sheet" id="sheet">
@@ -470,6 +491,59 @@ function setMode(m){
   total();
 }
 
+/* Bill number + history */
+let openNo='';   // bill number currently saved/opened on screen
+const getHist=()=>{ try{ return JSON.parse(store.get('billHistory'))||[]; }catch(e){ return []; } };
+const numPart=s=>{ const m=String(s||'').match(/(\d+)\D*$/); return m?+m[1]:0; };
+function nextNo(){
+  let best=store.get('lastNo')||store.get('billNo')||'';
+  getHist().forEach(r=>{ if(numPart(r.no)>numPart(best)) best=r.no; });
+  if(!numPart(best)) return '1';
+  return best.replace(/(\d+)(\D*)$/,(m,d,t)=>String(+d+1).padStart(d.length,'0')+t);
+}
+const fields=()=>document.querySelectorAll('.body input:not([type=file]), .body select, .body textarea');
+function saveBill(silent){
+  const no=$('billNo').value.trim();
+  if(!no){ alert('Bill No. is empty.'); return false; }
+  const list=getHist(), i=list.findIndex(r=>r.no===no);
+  if(i>=0 && openNo!==no && !confirm('Bill '+no+' is already in history. Replace it?')) return false;
+  const mode=$('sheet').classList.contains('mode-air')?'air':$('sheet').classList.contains('mode-trip')?'trip':'duty';
+  const data={}; fields().forEach(f=>{ if(f.id) data[f.id]=f.value; });
+  // fields without an id are saved by position
+  const all=[...fields()].map(f=>f.value);
+  const rec={no,mode,data,all,manual:{...manual},date:$('date').value,
+    cust:$({duty:'cust',air:'acust',trip:'tcust'}[mode]).value,total:$('grand').textContent};
+  if(i>=0) list.splice(i,1);
+  list.unshift(rec);
+  try{ localStorage.setItem('billHistory',JSON.stringify(list)); }
+  catch(e){ alert('Could not save the bill. Storage is full or blocked.'); return false; }
+  openNo=no;
+  if(numPart(no)>=numPart(store.get('lastNo'))) store.set('lastNo',no);
+  if(!silent) alert('Bill '+no+' saved.');
+  return true;
+}
+function openHistory(){ $('hsearch').value=''; renderHistory(); $('hist').hidden=false; }
+function renderHistory(){
+  const q=$('hsearch').value.toLowerCase(), box=$('hlist');
+  box.textContent='';
+  getHist().filter(r=>[r.no,r.cust,r.date].join(' ').toLowerCase().includes(q)).forEach(r=>{
+    const row=document.createElement('div'); row.className='hrow';
+    const s=document.createElement('span');
+    s.textContent='#'+r.no+' | '+(r.cust||'No name')+' | '+r.date+' | ₹'+r.total;
+    const o=document.createElement('button'); o.textContent='Open'; o.onclick=()=>loadBill(r);
+    const d=document.createElement('button'); d.textContent='Delete';
+    d.onclick=()=>{ if(confirm('Delete bill '+r.no+'?')){ store.set('billHistory',JSON.stringify(getHist().filter(x=>x.no!==r.no))); renderHistory(); } };
+    row.append(s,o,d); box.append(row);
+  });
+  if(!box.children.length) box.textContent='No saved bills found.';
+}
+function loadBill(r){
+  setMode(r.mode);
+  [...fields()].forEach((f,i)=>{ if(r.all[i]!==undefined) f.value=r.all[i]; });
+  Object.keys(manual).forEach(k=>delete manual[k]); Object.assign(manual,r.manual);
+  openNo=r.no; total(); $('hist').hidden=true;
+}
+
 /* New bill */
 function newBill(){
   if(!confirm('Start a new bill? Current details will be cleared.')) return;
@@ -478,8 +552,10 @@ function newBill(){
     if(i.type!=='file') i.value='';
   });
   Object.keys(manual).forEach(k=>delete manual[k]);
-  const last=parseInt(store.get('billNo'),10);
-  $('billNo').value = isNaN(last) ? '' : last+1;
+  ['pkgHr','pkgKm'].forEach(id=>$(id).value=$(id).defaultValue);
+  ['rExKm','rExTime','trate','tkmd','tda'].forEach(id=>{ $(id).value=store.get(id)||$(id).defaultValue; });
+  openNo='';
+  $('billNo').value=nextNo();
   store.set('billNo',$('billNo').value);
   $('date').value=todayStr();
   $('tsd').value=$('ted').value=todayStr();
@@ -489,7 +565,7 @@ function newBill(){
 }
 
 
-function doPrint(){ if(window.AndroidPrint){ AndroidPrint.print(); } else { window.print(); } }
+function doPrint(){ if(!saveBill(true)) return; if(window.AndroidPrint){ AndroidPrint.print(); } else { window.print(); } }
 
 /* Share PDF: builds the invoice PDF inside the app and opens the share sheet (WhatsApp, Gmail, Drive...) */
 function sharePdf(){
@@ -498,6 +574,7 @@ function sharePdf(){
   const cust = ($({duty:'cust',air:'acust',trip:'tcust'}[mode]).value||'').trim();
   const name = ['Invoice', bill, cust].filter(Boolean).join('_').replace(/[^A-Za-z0-9_-]+/g,'_').slice(0,60) || 'Invoice';
   if(window.AndroidShare){
+    if(!saveBill(true)) return;
     AndroidShare.sharePdf(name);
   } else {
     // Not inside the Android app (or old APK): fall back to normal print / save as PDF
@@ -510,7 +587,7 @@ function sharePdf(){
 (function(){
   $('date').value=todayStr();
   ['rExKm','rExTime'].forEach(id=>{ const v=store.get(id); if(v!==null && v!=='') $(id).value=v; });
-  const b=store.get('billNo'); if(b) $('billNo').value=b;
+  const b=store.get('billNo'); $('billNo').value=(b && !getHist().some(r=>r.no===b))?b:nextNo();
   const lg=store.get('logo'); if(lg) setLogo(lg);
   ['trate','tkmd','tda'].forEach(id=>{ const v=store.get(id); if(v!==null && v!=='') $(id).value=v; });
   $('tsd').value=$('ted').value=todayStr();
