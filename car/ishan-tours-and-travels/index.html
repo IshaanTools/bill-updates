@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Car Display</title>
+<meta name="claude:search" content="Always-on car dashboard display for Android car stereos. Shows big clocks, analog clock, GPS speedometers and gauges with rolling odometer digits, trip meters, and your own photos or video as a background. 15 designs, swipe to change, keeps the screen awake. Similar to a dash clock or HUD speedometer app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<style>
+/* ---------- bundled fonts (offline). Inter = interface + "Modern", Anton = "Condensed", Fira Sans = "Classic" ---------- */
+@font-face{font-family:'CD Inter';font-weight:500;font-style:normal;src:url(fonts/inter-500.woff) format('woff')}
+@font-face{font-family:'CD Inter';font-weight:600;font-style:normal;src:url(fonts/inter-600.woff) format('woff')}
+@font-face{font-family:'CD Inter';font-weight:700;font-style:normal;src:url(fonts/inter-700.woff) format('woff')}
+@font-face{font-family:'CD Anton';font-weight:500;font-style:normal;src:url(fonts/anton.woff) format('woff')}
+@font-face{font-family:'CD Anton';font-weight:600;font-style:normal;src:url(fonts/anton.woff) format('woff')}
+@font-face{font-family:'CD Anton';font-weight:700;font-style:normal;src:url(fonts/anton.woff) format('woff')}
+@font-face{font-family:'CD Fira';font-weight:500;font-style:normal;src:url(fonts/fira-500.woff) format('woff')}
+@font-face{font-family:'CD Fira';font-weight:600;font-style:normal;src:url(fonts/fira-600.woff) format('woff')}
+@font-face{font-family:'CD Fira';font-weight:700;font-style:normal;src:url(fonts/fira-700.woff) format('woff')}
+/* design tokens (Phase 5 themes will override these) */
+:root{--bg:#050607;--fg:#f3f1ec;--mute:#9aa0a6;--ac:#ffb020;--line:#2a2f34;--glass2:rgba(255,255,255,.055);--gline:rgba(255,255,255,.13);--fu:'CD Inter',Roboto,Arial,sans-serif;--fd:'CD Anton','Arial Narrow',Arial,sans-serif;--fsc:1;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:'CD Inter',Roboto,Arial,sans-serif;font-family:var(--fu);overflow:hidden;-webkit-user-select:none;user-select:none}
+input{-webkit-user-select:text;user-select:text}
+/* wallpaper layers: #bg/#bg2 = slideshow (two layers so photos cross-fade), #bgi = still photo, #bgv = video. Only one mode is visible. */
+.wl{position:fixed;top:0;left:0;width:100%;height:100%;background:#000 center/cover no-repeat;opacity:0;-webkit-transition:opacity .8s;transition:opacity .8s;pointer-events:none}
+.wl.on{opacity:1}
+#bgv{object-fit:cover}
+#logo{position:fixed;display:none;background-repeat:no-repeat;background-position:center;-webkit-background-size:contain;background-size:contain;pointer-events:none}
+#scrim{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.4);opacity:0;-webkit-transition:opacity .6s;transition:opacity .6s;pointer-events:none}
+#scrim.on{opacity:1}
+body.hasbg #view{-webkit-filter:drop-shadow(0 2px 10px rgba(0,0,0,.75));filter:drop-shadow(0 2px 10px rgba(0,0,0,.75))}
+body.hasbg .od,body.hasbg .od *{text-shadow:none!important}
+body.lite #view{-webkit-filter:none!important;filter:none!important}
+body.hasbg .sm{color:rgba(243,241,236,.88)}
+#stage{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;transition:transform 1s}
+#stage>div{width:100%;height:100%;display:flex;align-items:center;justify-content:center;gap:4vw;padding:3vh 4vw}
+/* the big display font. Switching designs fades this out and back in. */
+#view{font-family:'CD Anton','Arial Narrow',Arial,sans-serif;font-family:var(--fd);-webkit-transition:opacity .2s ease,-webkit-transform .2s ease;transition:opacity .2s ease,transform .2s ease}
+#view.out{opacity:0;-webkit-transform:scale(.96);transform:scale(.96)}
+/* sizes: plain vw first (old WebView), then scaled by the font's width factor --fsc, then with min() for height */
+.col{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:.9}
+.big{font-size:34vw;font-size:calc(34vw*var(--fsc,1));font-size:calc(min(34vw,66vh)*var(--fsc,1));font-weight:600;letter-spacing:.005em}
+.mid{font-size:20vw;font-size:calc(20vw*var(--fsc,1));font-size:calc(min(20vw,40vh)*var(--fsc,1));font-weight:600}
+.sm{font-size:7vw;font-size:calc(7vw*var(--fsc,1));font-size:calc(min(7vw,12vh)*var(--fsc,1));color:var(--mute);font-weight:500;margin-top:1.5vh;white-space:nowrap;letter-spacing:.02em}
+.ac{color:var(--ac)}
+.unit{font-size:7vw;font-size:calc(7vw*var(--fsc,1));font-size:calc(min(7vw,11vh)*var(--fsc,1));color:var(--ac);font-weight:600;margin-top:1vh;letter-spacing:.04em}
+svg{height:90vh;max-width:90vw}
+svg text{font-family:inherit;fill:var(--fg);text-anchor:middle}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:flex-end;padding:2vh 4vw}
+.bar .sm{font-size:5vw;font-size:calc(5vw*var(--fsc,1));font-size:calc(min(5vw,9vh)*var(--fsc,1))}
+/* small status pills */
+#gps,#hint,#toast{font-family:'CD Inter',Roboto,Arial,sans-serif;font-family:var(--fu);background:rgba(8,10,12,.5);border:1px solid var(--gline);border-radius:999px}
+#gps{position:fixed;top:1.8vh;right:2vw;font-size:16px;font-size:max(2.3vh,15px);color:#c9cdd1;font-weight:500;padding:.5vh 16px}
+#gps i{display:inline-block;width:.7em;height:.7em;border-radius:50%;background:#e5484d;margin-right:.5em}
+#gps.ok i{background:#3ecf8e}
+#dim{position:fixed;top:0;left:0;right:0;bottom:0;background:#000;pointer-events:none;opacity:0}
+#hint{position:fixed;left:50%;bottom:3vh;transform:translateX(-50%);padding:10px 22px;color:#c9cdd1;font-size:19px;transition:opacity 1s;pointer-events:none}
+#toast{position:fixed;left:50%;top:4vh;-webkit-transform:translateX(-50%);transform:translateX(-50%);padding:10px 28px;color:var(--fg);font-size:26px;font-weight:600;letter-spacing:.02em;opacity:0;-webkit-transition:opacity .35s;transition:opacity .35s;pointer-events:none;z-index:4}
+#toast.show{opacity:1}
+/* settings sheet: a glass bottom sheet holding glass cards */
+#panel{position:fixed;left:0;right:0;bottom:0;max-height:84vh;overflow:auto;-webkit-overflow-scrolling:touch;background:rgba(18,21,25,.96);border-top:1px solid var(--gline);border-radius:26px 26px 0 0;padding:10px 22px calc(20px + env(safe-area-inset-bottom,0px));transform:translateY(105%);-webkit-transform:translateY(105%);-webkit-transition:-webkit-transform .32s cubic-bezier(.2,.8,.2,1);transition:transform .32s cubic-bezier(.2,.8,.2,1);z-index:5;font-size:20px;box-shadow:0 -14px 40px rgba(0,0,0,.5)}
+#panel.open{transform:none;-webkit-transform:none}
+.grab{width:64px;height:6px;border-radius:3px;background:rgba(255,255,255,.22);margin:2px auto 12px}
+.cards{display:flex;flex-wrap:wrap;gap:14px;margin-top:16px}
+.card{flex:1 1 440px;min-width:0;background:var(--glass2);border:1px solid var(--gline);border-radius:20px;padding:6px 18px 18px}
+.card.wide{flex-basis:100%}
+.card h3{margin:14px 0 12px;font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.card h3.sub{margin-top:20px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,label.btn{font:inherit;font-size:20px;font-weight:600;color:var(--fg);background:rgba(255,255,255,.08);border:1px solid var(--gline);border-radius:14px;padding:12px 20px;min-height:56px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;-webkit-transition:background .15s,-webkit-transform .1s;transition:background .15s,transform .1s}
+button:active,label.btn:active{-webkit-transform:scale(.97);transform:scale(.97)}
+button.sel{background:var(--ac);color:#111;border-color:var(--ac)}
+#designs button{flex:1 1 150px;font-size:18px;padding:12px 10px}
+#designs h3.sub:first-child{margin-top:4px}
+.sw{width:56px;padding:0;border-radius:50%}
+.sw.sel{box-shadow:0 0 0 3px #12151a,0 0 0 6px var(--ac)}
+/* sliders: big thumb for fingers */
+input[type=range]{-webkit-appearance:none;appearance:none;width:240px;height:44px;background:transparent;margin:0;accent-color:var(--ac)}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:rgba(255,255,255,.2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:36px;height:36px;border-radius:50%;background:var(--ac);border:3px solid #12151a;margin-top:-14px}
+input[type=number],input[type=text]{font:inherit;font-size:20px;color:var(--fg);background:rgba(255,255,255,.08);border:1px solid var(--gline);border-radius:14px;padding:10px 14px;min-height:56px;width:170px;cursor:pointer}
+#apps{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(5,6,7,.97);z-index:9;overflow:auto;-webkit-overflow-scrolling:touch;padding:18px 22px;display:none}
+#apps.open{display:block}
+#apps .top{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+#apps .top b{font-size:26px;flex:1}
+@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+body.gb #panel{background:rgba(18,21,25,.66);-webkit-backdrop-filter:blur(22px) saturate(1.3);backdrop-filter:blur(22px) saturate(1.3)}
+body.gb #apps{background:rgba(8,10,12,.72);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}}
+.wsec{margin-top:10px}
+.wsec .row,.wsl{margin-top:10px}
+.note{color:var(--mute);font-size:16px}
+.sl{display:flex;align-items:center;gap:12px;margin-right:22px}
+.sl span.v{min-width:3.4em}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+
+.tc{flex:1 1 280px;border:1px solid var(--gline);border-radius:16px;padding:12px 14px;background:rgba(255,255,255,.04)}
+.tc.sel{border-color:var(--ac)}.tc b{display:block;font-size:21px;margin-bottom:2px}.tc .note{margin-bottom:8px}
+.tdots span{display:inline-block;width:24px;height:24px;border-radius:50%;margin-right:6px;border:1px solid rgba(255,255,255,.35)}
+@-webkit-keyframes cdf{from{opacity:0}to{opacity:1}}@keyframes cdf{from{opacity:0}to{opacity:1}}
+@-webkit-keyframes cdz{from{opacity:0;-webkit-transform:scale(.5)}to{opacity:1;-webkit-transform:none}}@keyframes cdz{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:none}}
+.od.fxf{-webkit-animation:cdf .45s;animation:cdf .45s}.od.fxz{-webkit-animation:cdz .4s cubic-bezier(.2,1.4,.4,1);animation:cdz .4s cubic-bezier(.2,1.4,.4,1)}
+/* ---------- odometer: rolling digits ----------
+   One .od window per digit. Its strip (.ot) holds only the digits it has to roll through,
+   so memory stays small. Sizes are in em, so the number scales with the font-size of its parent. */
+.odo{display:inline-flex;vertical-align:baseline;align-items:flex-start;justify-content:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bl{display:block;width:0;height:1.2em;line-height:1.2em;margin:-.15em 0;overflow:hidden;visibility:hidden}
+.od{display:block;position:relative;width:.54em;width:var(--dw,.54em);height:1.2em;margin:-.15em 0;overflow:hidden;-webkit-transition:width .25s,opacity .25s;transition:width .25s,opacity .25s;-webkit-mask-image:-webkit-linear-gradient(top,transparent 0,#000 14%,#000 86%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 14%,#000 86%,transparent 100%)}
+.od.z{width:0;opacity:0}
+.ot{display:block}
+.ot i,.os{display:block;height:1.2em;line-height:1.2em;text-align:center;font-style:normal;text-shadow:0 .02em .08em rgba(0,0,0,.8)}
+.os{margin:-.15em 0;padding:0 .03em}
+.cc .os{color:var(--ac)}
+body.noanim .od{-webkit-mask-image:none;mask-image:none;-webkit-transition:none;transition:none}
+/* trip tiles: glass cards with an accent edge */
+.tiles{display:flex;gap:2vw;margin-top:2.5vh;font-size:5.4vw;font-size:calc(5.4vw*var(--fsc,1));font-size:calc(min(5.4vw,9vh)*var(--fsc,1))}
+.tiles.v{flex-direction:column;gap:1.6vh;margin-top:0;font-size:4.6vw;font-size:calc(4.6vw*var(--fsc,1));font-size:calc(min(4.6vw,8vh)*var(--fsc,1))}
+.tile{background:rgba(24,28,33,.5);background:-webkit-linear-gradient(top,rgba(255,255,255,.12),rgba(255,255,255,.03));background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.03));border:1px solid var(--gline);border-top:2px solid var(--ac);border-radius:22px;padding:1.2vh 2.2vw 1.6vh;text-align:center;line-height:1;box-shadow:0 10px 28px rgba(0,0,0,.35)}
+.tl{font-family:'CD Inter',Roboto,Arial,sans-serif;font-family:var(--fu);font-size:.4em;color:var(--mute);font-weight:600;letter-spacing:.14em;text-transform:uppercase;margin-bottom:.45em}
+.tv{font-weight:600;white-space:nowrap}
+.tu{font-size:.5em;color:var(--ac);margin-left:.2em}
+/* gauge and arc: SVG for the dial, HTML overlay for the rolling number */
+.gw{position:relative;width:80vh;height:80vh;font-size:80vh}
+.gw.g7{width:70vh;height:70vh;font-size:70vh}
+.gw svg{display:block;width:100%;height:100%;max-width:none}
+.gc{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.gn{font-weight:700;line-height:.9}
+.gu{color:var(--ac);font-weight:600;line-height:1}
+.gw.gg .gc{top:57%}.gw.gg .gn{font-size:.175em;font-size:calc(.175em*var(--fsc,1))}.gw.gg .gu{font-size:.06em;font-size:calc(.06em*var(--fsc,1));margin-top:.02em}
+.gw.ga .gc{top:29%}.gw.ga .gn{font-size:.358em;font-size:calc(.358em*var(--fsc,1))}.gw.ga .gu{font-size:.092em;font-size:calc(.092em*var(--fsc,1));margin-top:.024em}
+@supports (width:min(1px,2px)){
+.gw{width:min(90vh,90vw);height:min(90vh,90vw);font-size:min(90vh,90vw)}
+.gw.g7{width:min(80vh,54vw);height:min(80vh,54vw);font-size:min(80vh,54vw)}
+}
+/* ---------- number pad (Set total) ---------- */
+#kp{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.72);z-index:10;display:none;align-items:center;justify-content:center}
+#kp.open{display:-webkit-flex;display:flex}
+.kpc{background:#14171b;border:1px solid var(--gline);border-radius:24px;padding:18px 22px 22px;width:min(520px,94vw);width:520px;max-width:94vw;max-height:96vh;overflow:auto}
+.kpd{font-size:44px;font-weight:700;text-align:right;padding:6px 10px 14px;white-space:nowrap}
+.kpd .note{font-size:22px}
+.kpg{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:0 -5px}
+.kpg button{-webkit-flex:0 0 33.33%;flex:0 0 33.33%;max-width:33.33%;margin:0;min-height:68px;font-size:30px;border-radius:0;border-width:5px;border-style:solid;border-color:#14171b;background-clip:padding-box}
+#kp .row{margin-top:12px}#kp .row button{flex:1}
+/* ---------- Lite mode: nothing that needs a strong graphics chip ---------- */
+body.lite *{-webkit-transition:none!important;transition:none!important;-webkit-animation:none!important;animation:none!important;text-shadow:none!important}
+body.lite .od{-webkit-mask-image:none;mask-image:none}
+body.lite .tile{background:rgba(30,34,40,.85);box-shadow:none}
+body.lite #panel{background:rgba(18,21,25,.98);box-shadow:none}
+body.lite #apps{background:#050607}
+body.lite #vol{background:rgba(10,12,15,.92)}
+/* ---------- old WebViews without flex "gap" (before Chrome 84): spacing with margins instead ---------- */
+.nogap .row>*{margin:0 10px 10px 0}
+.nogap .cards>*{margin:0 14px 14px 0}
+.nogap .tiles>*+*{margin-left:2vw}.nogap .tiles.v>*+*{margin-left:0;margin-top:1.6vh}
+.nogap #stage>div>*+*{margin-left:4vw}
+.nogap #apps .top>*+*{margin-left:10px}
+.nogap #tabs>*{margin:0 8px 8px 0}
+.nogap #dock .dk{margin-right:12px}
+.nogap .sl>*+*{margin-left:12px}
+.nogap .kpg{margin:0 -5px}
+
+/* ---------- settings tabs ---------- */
+#tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#tabs button{font-size:18px;min-height:52px;padding:8px 16px}
+.card[data-t]{display:none}.card[data-t].on{display:block}
+.stp{display:inline-flex;align-items:center;margin-right:18px}.stp b{min-width:4.6em;text-align:center;font-size:21px}.stp button{min-width:56px;padding:0}
+.card h3.sub:first-child{margin-top:14px}
+/* ---------- dock (bottom bar) and floating menu button ---------- */
+#fit{position:fixed;top:0;left:0;width:100%;height:100%;-webkit-transform-origin:50% 0;transform-origin:50% 0}
+#dock{position:fixed;left:0;right:0;bottom:0;bottom:var(--db,0px);height:84px;height:var(--dh,84px);display:none;align-items:center;padding:0 14px;z-index:3}
+#dock.on{display:-webkit-flex;display:flex}
+#dock.glass{background:rgba(14,17,20,.6);border-top:1px solid var(--gline)}
+#dock.solid{background:#0b0d10;border-top:1px solid var(--line)}
+#dock.clear{background:transparent}
+#dock .dk{width:68px;width:var(--di,68px);height:68px;height:var(--di,68px);min-height:0;padding:0;border-radius:18px;margin-right:12px;-webkit-flex:0 0 auto;flex:0 0 auto}
+#dock .dk svg{width:52%;height:52%;max-width:none}
+#dock .dk img,#dock .dk .ph{width:78%;height:78%;border-radius:14px}
+#dock .dk svg *{fill:none;stroke:var(--fg);stroke-width:2.2;stroke-linecap:round}
+#dock .dk svg .f{fill:var(--fg);stroke:none}
+#dfav{-webkit-flex:1;flex:1;display:flex;overflow:hidden;align-items:center;min-width:0}
+#dsp{-webkit-flex:1;flex:1}
+.ph{display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.12);font-size:34px;font-weight:700;color:var(--fg)}
+#mbtn{position:fixed;left:14px;top:14px;width:64px;height:64px;min-height:0;padding:0;border-radius:50%;display:none;z-index:3;opacity:.55;background:rgba(8,10,12,.5)}
+#mbtn svg{width:50%;height:50%;max-width:none}#mbtn svg *{fill:none;stroke:var(--fg);stroke-width:2.2;stroke-linecap:round}#mbtn svg .f{fill:var(--fg);stroke:none}
+body.nodock #mbtn{display:-webkit-flex;display:flex}
+body.nodock #hint{bottom:3vh}
+/* ---------- app drawer: icon grid ---------- */
+#apps .list{display:flex;flex-wrap:wrap}
+#apps .list button.ap{position:relative;display:block;width:150px;flex:0 0 150px;min-height:0;margin:0 4px 12px;padding:10px 6px;background:transparent;border:0;text-align:center;border-radius:18px;white-space:normal;overflow:visible}
+.ap img,.ap .ph{display:block;width:88px;height:88px;margin:0 auto 8px;border-radius:20px;background:rgba(255,255,255,.07)}
+.ap span{display:block;font-size:18px;font-weight:500;line-height:1.2;max-height:2.4em;overflow:hidden}
+.ap.fav img,.ap.fav .ph{box-shadow:0 0 0 4px var(--ac)}
+body.edit .ap{background:rgba(255,255,255,.05)}
+/* ---------- volume knob animation ---------- */
+#vol{position:fixed;left:3vw;bottom:calc(var(--dk,0px) + 2vh);width:240px;height:240px;border-radius:50%;background:rgba(10,12,15,.74);border:1px solid var(--gline);z-index:8;opacity:0;pointer-events:none;-webkit-transform:scale(.78);transform:scale(.78);-webkit-transition:opacity .22s,-webkit-transform .28s cubic-bezier(.2,1.35,.4,1);transition:opacity .22s,transform .28s cubic-bezier(.2,1.35,.4,1)}
+#vol.show{opacity:1;-webkit-transform:none;transform:none}
+#vol.c{left:50%;margin-left:-120px}#vol.r{left:auto;right:3vw}
+#vol svg{position:absolute;top:0;left:0;width:100%;height:100%;max-width:none;max-height:none}
+#vol svg text{fill:none}
+.vt{stroke:#4a4f55;stroke-width:5;stroke-linecap:round}.vt.on{stroke:var(--ac)}
+#vk{-webkit-transform-origin:100px 100px;transform-origin:100px 100px;-webkit-transition:-webkit-transform .22s cubic-bezier(.2,1.2,.4,1);transition:transform .22s cubic-bezier(.2,1.2,.4,1)}
+.vc{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.vn{font-size:76px;font-weight:700;line-height:1;font-family:'CD Inter',Roboto,Arial,sans-serif}
+.vl{font-size:15px;letter-spacing:.2em;color:var(--mute);font-weight:600;margin-top:6px}
+@-webkit-keyframes vb{0%{-webkit-transform:scale(1.22)}100%{-webkit-transform:none}}@keyframes vb{0%{transform:scale(1.22)}100%{transform:none}}
+.vn.bump{-webkit-animation:vb .25s;animation:vb .25s}
+/* ---------- over-speed alert ---------- */
+body.nobridge .andr,body.nobridge #tabs button[data-t=dck]{display:none!important}
+body.over [data-k=sp]{color:#ff4a4a}
+body.over #gps{border-color:#ff4a4a;color:#ff8a8a}
+/* ---------- start-up safety screen (shown only if the page cannot start) ---------- */
+#fb{position:fixed;top:0;left:0;right:0;bottom:0;z-index:99;background:#050607;color:#f3f1ec;font:22px Roboto,Arial,sans-serif;padding:26px;overflow:auto;display:none}
+#fb h1{font-size:30px;margin:0 0 12px}#fb p{margin:0 0 14px;color:#c9cdd1}#fb button{margin:0 12px 12px 0}
+#fb .fl button{display:block;width:100%;max-width:520px;text-align:left;margin:0 0 10px}
+/* ---------- Ishan card: bundled fonts, free layout, speedometer styles ---------- */
+@font-face{font-family:Tektur;src:url(fonts/tektur.ttf) format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:BigShoulders;src:url(fonts/bigshoulders.ttf) format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:Jura;src:url(fonts/jura.ttf) format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:Outfit;src:url(fonts/outfit.ttf) format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:Anton;src:url(fonts/anton.ttf) format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:SmoochSans;src:url(fonts/smooch.ttf) format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:PoiretOne;src:url(fonts/poiret.ttf) format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:Italiana;src:url(fonts/italiana.ttf) format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:EricaOne;src:url(fonts/erica.ttf) format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:JetBrainsMono;src:url(fonts/jetbrains.ttf) format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:Silkscreen;src:url(fonts/silkscreen.ttf) format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:WorkSans;src:url(fonts/worksans.ttf) format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+:root{--cy:#4fd0ff;--o2:#ff9a1f;--b1:#0f2339;--b2:#08101c;--b3:#04070d}
+#view{position:relative}
+#card{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;background:radial-gradient(ellipse at 28% 42%,var(--b1) 0,var(--b2) 55%,var(--b3) 100%)}
+body.hasbg #card{background:none}
+.dc{position:absolute;pointer-events:none}
+.dcf{left:0;top:0;right:0;bottom:0;box-shadow:inset 0 0 14vmin rgba(40,140,230,.16)}
+.dc1{left:3.5%;top:3.2%;width:14%;height:.7vmin;background:linear-gradient(90deg,var(--cy),transparent);box-shadow:0 0 1.4vmin var(--cy)}
+.dc2{right:0;top:7%;width:46%;height:.35vmin;background:linear-gradient(270deg,var(--o2),transparent);box-shadow:0 0 1.2vmin var(--o2)}
+.dc3{left:0;bottom:4.5%;width:40%;height:.35vmin;background:linear-gradient(90deg,var(--o2),transparent);box-shadow:0 0 1.2vmin var(--o2)}
+.dc4{right:3.5%;bottom:3.2%;width:14%;height:.7vmin;background:linear-gradient(270deg,var(--cy),transparent);box-shadow:0 0 1.4vmin var(--cy)}
+.ie{position:absolute;white-space:nowrap;line-height:1.05;text-align:center;font-weight:normal;-webkit-user-select:none;user-select:none}
+#card.edit .ie{outline:1px dashed rgba(255,255,255,.4);touch-action:none;cursor:move}
+#card.edit .ie.sel{outline:2px dashed var(--ac);background:rgba(255,176,32,.1)}
+#e-logo img{display:block;width:50vmin;height:auto;-webkit-filter:drop-shadow(0 0 1.6vmin var(--cy));filter:drop-shadow(0 0 1.6vmin var(--cy));pointer-events:none}
+#e-company{font-size:5.8vmin;color:#dff4ff;text-shadow:0 0 .35em var(--cy)}
+#e-tag{font-size:3.4vmin;color:var(--o2)}
+#e-name{font-size:6vmin;color:#fff;letter-spacing:.03em;text-shadow:0 0 .3em rgba(120,200,255,.5)}
+#e-title{font-size:4.4vmin;color:var(--o2)}
+#e-phone,#e-addr{font-size:3.5vmin;color:#fff;text-align:left;white-space:normal;width:72vmin}
+#e-phone b,#e-addr b{color:var(--cy);font-weight:normal}
+#e-clock{font-size:9vmin;color:#fff}
+.sp{position:absolute}
+.sp svg{display:block;width:100%;height:100%;max-width:none}
+.sn,.su{position:absolute;left:0;right:0;text-align:center;line-height:.9;pointer-events:none}
+.su{line-height:1}
+.ghost{opacity:.13}
+.lcd{width:100%;height:100%;box-sizing:border-box;border:.012em solid;border-radius:.05em;background:rgba(6,16,28,.8);display:flex;flex-direction:column;align-items:center;justify-content:center}
+.lt{font-size:.05em;letter-spacing:.12em;align-self:flex-start;margin-left:.06em}
+.lg{position:relative;display:inline-block;font-size:.2em;line-height:.9}
+.lg .lm2{position:absolute;right:0;top:0}
+.lu{font-size:.06em;margin-top:.1em}
+.lb{width:80%;height:.018em;background:rgba(255,255,255,.12);margin-top:.06em;border-radius:.01em;overflow:hidden}
+.lb i{display:block;height:100%;width:0}
+.led{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ln{font-size:.26em;line-height:.9;color:#fff}
+.lun{font-size:.3em;margin-left:.25em}
+.led svg{height:auto;width:100%}
+.tin{font:inherit;color:var(--fg);background:#1f2428;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:46px;flex:1 1 260px;min-width:0}
+#etb{display:none;max-height:48vh;overflow-y:auto;position:fixed;left:0;right:0;top:0;z-index:8;background:rgba(14,18,22,.96);border-bottom:1px solid var(--line);padding:6px 12px;font-size:18px}
+body.etbbot #etb{top:auto;bottom:0;border-bottom:0;border-top:1px solid var(--line)}
+#etb .row{margin:4px 0}
+#etb button,#etb .btn{min-height:40px;padding:6px 12px}
+#etb select{font:inherit;min-height:40px;max-width:11em;color:var(--fg);background:#1f2428;border:1px solid var(--line);border-radius:10px}
+#etb input[type=range]{width:9em}
+#etb b{min-width:6em}
+.fb{min-width:0}
+#view{position:relative}
+#etb{z-index:30}
+body.editing #dock,body.editing #mbtn,body.editing #vol{display:none!important}
+body.lite #e-logo img{-webkit-filter:none;filter:none}
+body.lite #e-company,body.lite #e-name{text-shadow:none}
+body.lite .dc{box-shadow:none}
+#card.nodc .dc{display:none}
+.ie.pic img{display:block;width:40vmin;height:auto;max-width:none;pointer-events:none}
+.cp{width:56px;height:44px;padding:0;border:1px solid var(--line);border-radius:10px;background:none;vertical-align:middle}
+.pb{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center}
+.ph{font-size:.2em;line-height:.9;text-align:center;color:#fff}
+.pun{font-size:.3em;margin-left:.2em}
+.pt{height:.07em;margin:.06em .02em 0;border-radius:.04em;background:rgba(255,255,255,.12);overflow:hidden}
+.pt i{display:block;height:100%;width:0;border-radius:.04em}
+.tl{width:100%;height:100%;box-sizing:border-box;border:.015em solid;border-radius:.07em;background:linear-gradient(135deg,rgba(20,44,70,.9),rgba(6,14,24,.9));display:flex;flex-direction:column;align-items:center;justify-content:center}
+.tn{font-size:.25em;line-height:.9;color:#fff}
+.tu{font-size:.06em;margin:.08em 0 .06em}
+.tl .pt{width:80%}
+.ck1,.ck2,.ck4,.ck7{white-space:nowrap;line-height:1}
+.ck1 small{font-size:.45em;margin-left:.1em;opacity:.85}
+.ck2 small{display:block;font-size:.34em;margin-top:.15em;color:var(--cy)}
+.ck4{color:transparent;-webkit-text-stroke:.03em var(--cy);text-shadow:0 0 .3em var(--cy)}
+.ck5{display:flex;align-items:center;gap:.06em}
+.ck5 b{display:block;min-width:.75em;padding:.12em .08em;border-radius:.12em;background:linear-gradient(180deg,#1b2733 0,#1b2733 49%,#0c141c 51%,#0c141c 100%);color:#fff;font-weight:normal;text-align:center;line-height:1;box-shadow:0 0 .2em rgba(0,0,0,.5)}
+.ck5 i{font-style:normal;color:var(--cy)}
+.ck6{position:relative;width:1em;height:1em}
+.ck6 svg{display:block;width:100%;height:100%}
+.ck6 span{position:absolute;left:0;right:0;top:50%;margin-top:-.19em;text-align:center;font-size:.3em;line-height:1;color:#fff}
+.ck7{display:inline-block;padding:.2em .6em;border:.06em solid var(--cy);border-radius:2em;background:rgba(6,16,28,.7)}
+.ck7 small{font-size:.5em;margin-left:.6em;color:var(--o2)}
+.ck3 svg{display:block;width:1em;height:1em}
+/* v2: peak UI. Only transform and opacity animate, so it stays light. Lite mode turns it all off. */
+#stage{animation:cdIn .7s ease-out}
+#apps.open{animation:cdUp .28s cubic-bezier(.2,.8,.2,1)}
+#apps.open .top~*>*{animation:cdPop .3s ease-out both}
+#apps.open .top~*>*:nth-child(2n){animation-delay:.04s}
+#apps.open .top~*>*:nth-child(3n){animation-delay:.08s}
+button,label.btn{transition:transform .12s ease}
+button:active,label.btn:active{transform:scale(.93)}
+button.sel{box-shadow:0 0 16px var(--ac)}
+.tile{border-top:2px solid var(--ac);border-radius:18px}
+#toast.show{animation:cdPop .25s ease-out}
+@keyframes cdIn{from{opacity:0}to{opacity:1}}
+@keyframes cdUp{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+@keyframes cdPop{from{opacity:0}to{opacity:1}}
+/* v3: right-edge drawer and more motion */
+#apps.open{animation:cdSide .3s cubic-bezier(.2,.8,.2,1)}
+#view.inL{animation:cdL .35s ease-out}
+#view.inR{animation:cdR .35s ease-out}
+#dock{animation:cdUp .6s ease-out}
+#kp.open>*,#panel.open .row{animation:cdUp .3s ease-out both}
+.rip{position:fixed;width:80px;height:80px;margin:-40px;border-radius:50%;border:3px solid var(--ac);pointer-events:none;z-index:99;animation:cdRip .45s ease-out forwards}
+body.lite .rip{display:none}
+@keyframes cdSide{from{transform:translateX(100%)}to{transform:none}}
+@keyframes cdL{from{opacity:0;transform:translateX(60px)}to{opacity:1;transform:none}}
+@keyframes cdR{from{opacity:0;transform:translateX(-60px)}to{opacity:1;transform:none}}
+@keyframes cdRip{from{opacity:.9;transform:scale(.3)}to{opacity:0;transform:scale(1.4)}}
+</style>
+</head>
+<body>
+<div id="fb"></div>
+<script>
+/* Start-up guard (plain old JavaScript on purpose). Does two jobs:
+   1. flags WebViews that cannot do flexbox "gap" so the CSS can use margins instead;
+   2. if the main script cannot run (WebView too old, or a crash while starting), shows a small
+      screen with Settings / Change home app / app list, so the stereo is never stuck on a black screen. */
+(function(){
+ var d=document,h=d.documentElement,fb=d.getElementById('fb'),shown=0;
+ try{var t=d.createElement('div');t.style.cssText='display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden';
+  t.appendChild(d.createElement('div'));t.appendChild(d.createElement('div'));d.body.appendChild(t);
+  if(t.offsetHeight!==1)h.className+=' nogap';d.body.removeChild(t)}catch(e){}
+ function esc(x){return String(x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+ function show(why){
+  if(window.__cdOK||shown)return;shown=1;
+  var ua=/Chrome\/(\d+)/.exec(navigator.userAgent),cb=window.CarBridge,x='<h1>Car Display could not start</h1><p>'+esc(why)+'</p>'+
+   '<p>This stereo\'s system browser (Android System WebView) is '+(ua?'version '+ua[1]:'unknown')+'. Car Display needs version 49 or newer. '+
+   'If the Play Store is available, update <b>Android System WebView</b> (or Chrome). Otherwise a newer Android version for the stereo is needed.</p>';
+  if(cb){x+='<div><button id="fb1">Android settings</button><button id="fb2">Change home app</button><button id="fb3">Try again</button></div><div class="fl" id="fbl"></div>'}
+  fb.innerHTML=x;fb.style.display='block';
+  if(cb){try{
+   d.getElementById('fb1').onclick=function(){cb.openAndroidSettings()};
+   d.getElementById('fb2').onclick=function(){cb.chooseHomeApp()};
+   d.getElementById('fb3').onclick=function(){location.reload()};
+   var l=JSON.parse(cb.getApps()),box=d.getElementById('fbl');
+   for(var i=0;i<l.length;i++){(function(a){var b=d.createElement('button');b.textContent=a.n;b.onclick=function(){cb.launchApp(a.p)};box.appendChild(b)})(l[i])}
+  }catch(e){}}}
+ window.cdFallback=show;
+ window.cdStarted=function(){fb.style.display='none'};
+ window.onerror=function(m){if(!window.__cdOK)show('Script error: '+m)};
+ setTimeout(function(){if(!window.__cdOK)show('The display did not start in time.')},4000);
+})();
+</script>
+<div id="bg" class="wl"></div><div id="bg2" class="wl"></div><div id="bgi" class="wl"></div><video id="bgv" class="wl" muted loop autoplay playsinline webkit-playsinline preload="auto"></video><div id="scrim"></div><div id="logo"></div>
+<div id="fit"><div id="stage"><div id="view"></div></div></div>
+<div id="gps"><i></i><span>Searching GPS</span></div>
+<div id="dim"></div>
+<div id="toast"></div>
+<div id="kp" role="dialog" aria-label="Set total distance"><div class="kpc"><div class="kpd"><span id="kpv">0</span> <span id="kpu" class="note"></span></div><div class="kpg" id="kpg"></div><div class="row"><button id="kpx">Cancel</button><button id="kpok" class="sel">Set total</button></div></div></div>
+<div id="hint"></div>
+<div id="vol" aria-hidden="true"><svg viewBox="0 0 200 200"><g id="vts"></g><circle cx="100" cy="100" r="62" fill="#15181c" stroke="rgba(255,255,255,.18)" stroke-width="2"/><g id="vk"><circle cx="100" cy="52" r="7" style="fill:var(--ac)"/></g></svg><div class="vc"><div class="vn" id="vn">0</div><div class="vl" id="vl">VOLUME</div></div></div>
+<button id="mbtn" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M3 7h10M17 7h4M3 17h4M11 17h10"/><circle cx="15" cy="7" r="2.4"/><circle cx="9" cy="17" r="2.4"/></svg></button>
+<div id="dock"><button class="dk" id="dapps" aria-label="All apps"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg></button><button class="dk" id="dmenu" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M3 7h10M17 7h4M3 17h4M11 17h10"/><circle cx="15" cy="7" r="2.4"/><circle cx="9" cy="17" r="2.4"/></svg></button><div id="dfav"></div><div id="dsp"></div><button class="dk" id="dvm" aria-label="Volume down"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button class="dk" id="dvp" aria-label="Volume up"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button></div>
+<div id="apps" role="dialog" aria-label="All apps"><div class="top"><b id="appst">All apps</b><button id="appsedit">Edit dock</button><button id="appsx">Close</button></div><div class="list" id="applist"></div></div>
+<div id="panel" role="dialog" aria-label="Settings">
+  <div class="grab"></div>
+  <div class="row"><button id="close">Close</button><button id="prev">‹ Prev</button><button id="next">Next ›</button><button id="fs">Full screen</button><span id="wk" style="color:var(--mute)"></span></div>
+  <div id="tabs"></div>
+  <div class="cards">
+  <section class="card wide" data-t="lay"><h3>Home screen</h3><div id="designs"></div></section>
+  <section class="card wide" data-t="lay"><h3>Gestures</h3>
+    <div class="row"><button id="tapbtn"></button><button id="swbtn"></button><button id="lkbtn"></button></div>
+    <div class="note" style="margin-top:10px">Swipe up (or left) opens your apps. Hold a finger on the screen for 1 second to open this menu from anywhere.</div></section>
+  <section class="card" data-t="spd"><h3>Speed unit</h3>
+    <div class="row"><button id="ukmh">km/h</button><button id="umph">mph</button></div>
+    <h3 class="sub">Gauge range</h3><div class="row" id="gmr"></div>
+    <h3 class="sub">Top speed</h3><div class="row"><button id="rst">Reset top speed</button></div></section>
+  <section class="card" data-t="spd"><h3>Over-speed alert</h3>
+    <div class="row"><span class="stp" id="osr"></span></div>
+    <div class="note" style="margin-top:10px">Speed numbers, gauge and arc turn red above this speed. Set 0 for no alert.</div></section>
+  <section class="card" data-t="clk"><h3>Time format</h3>
+    <div class="row"><button id="h24">24-hour</button><button id="h12">12-hour</button><button id="sdbtn"></button></div></section>
+  <section class="card" data-t="sty"><h3>Accent colour</h3><div class="row" id="cols"></div>
+    <h3 class="sub">Number font</h3><div class="row" id="fonts"></div>
+    <h3 class="sub">Screen brightness</h3><div class="row"><div class="sl"><span>Dim whole screen</span><input id="dm" type="range" min="0" max="90" step="5"></div></div></section>
+  <section class="card" data-t="sty"><h3>Rolling digits</h3>
+    <div class="row"><button id="oanim">Rolling digits: On</button></div>
+    <h3 class="sub">Rolling style</h3><div class="row" id="rolls"></div></section>
+  <section class="card wide" data-t="wal"><h3>Wallpaper</h3>
+    <div class="row" id="wmodes"></div>
+    <div class="wsec" id="wp-photo"><div class="row"><button id="pickimg">Choose photo</button><button id="rmimg">Remove</button><span id="winame" class="note"></span></div></div>
+    <div class="wsec" id="wp-video"><div class="row"><button id="pickvid">Choose video</button><button id="rmvid">Remove</button><span id="wvname" class="note"></span></div>
+      <div class="note" style="margin-top:10px">Plays muted and loops. Best: MP4 (H.264), 720p or 1080p, under 100 MB.</div></div>
+    <div class="wsec" id="wp-slides"><div class="row"><label class="btn">Add photos<input id="file" type="file" accept="image/*" multiple hidden></label><button id="clr">Remove all photos</button><span id="pc" class="note"></span></div>
+      <div class="row"><span>Change every</span><input id="iv" type="range" min="3" max="60" step="1"><span id="ivt"></span></div></div>
+    <div class="row wsl" id="wsl"><div class="sl"><span>Wallpaper dim</span><input id="wd" type="range" min="0" max="90" step="5"><span class="v" id="wdt"></span></div><div class="sl"><span>Blur</span><input id="wb" type="range" min="0" max="20" step="2"><span class="v" id="wbt"></span></div></div>
+    <div class="note" id="wst" style="margin-top:10px"></div>
+  </section>
+  <section class="card wide" data-t="thm"><h3>Themes</h3>
+    <div class="row"><label class="btn">Import theme (.zip / .json)<input id="tfile" type="file" accept=".json,.zip,application/json,application/zip,application/octet-stream" hidden></label><button id="tdef">Default look</button></div>
+    <div class="row wsl" id="tlist"></div><div class="note" id="tst" style="margin-top:10px"></div></section>
+  <section class="card andr" data-t="dck"><h3>Dock (bottom bar)</h3>
+    <div class="row"><button id="dkbtn"></button><button id="favedit">Choose dock apps</button></div>
+    <h3 class="sub">Size</h3><div class="row" id="dks"></div>
+    <h3 class="sub">Style</h3><div class="row" id="dkt"></div>
+    <h3 class="sub">Lift the dock from the bottom</h3><div class="row"><span class="stp" id="dkb"></span></div>
+    <div class="note" style="margin-top:10px">The dock holds All apps, Menu, up to 8 favourite apps and volume buttons.</div></section>
+  <section class="card andr" data-t="dck"><h3>Volume knob animation</h3>
+    <div class="row"><button id="vlbtn"></button><button id="vtest">Test it</button></div>
+    <h3 class="sub">Position</h3><div class="row" id="vps"></div>
+    <div class="note" style="margin-top:10px">Shows a knob that turns when the stereo volume changes (knob, steering wheel or dock buttons).</div></section>
+  <section class="card andr" data-t="dck"><h3>Stereo's own bars (bottom strip)</h3>
+    <div class="row" id="bars"></div>
+    <div class="note" style="margin-top:10px">If your stereo shows a black strip with its own buttons, try each option. <b>Draw behind</b> lets the wallpaper show under a see-through bar. If the strip stays, it belongs to the stereo's firmware: look in the stereo's own Settings for "Navigation bar" or "Taskbar" and switch it off, then use this dock instead.</div></section>
+  <section class="card andr" data-t="dck"><h3>Apps and system</h3><div class="row"><button id="allapps">All apps</button><button id="asettings">Android settings</button><button id="chome">Change home app</button></div></section>
+  <section class="card" data-t="trp"><h3>Odometer and trips</h3>
+    <div class="row"><button id="rta">Reset Trip A</button><button id="rtb">Reset Trip B</button></div>
+    <div class="row wsl"><span>Total distance</span><input id="tin" type="text" readonly><span id="tinu" class="note"></span><button id="tset">Change total</button></div>
+    <div class="note" id="trn" style="margin-top:10px">Trips and total count while Car Display is on screen, with a GPS fix, above 4 km/h. They are saved on this device.</div></section>
+  <section class="card" data-t="per"><h3>Effects</h3>
+    <div class="row"><button id="trbtn">Smooth transitions: On</button><button id="gbtn">Frosted panels: On</button><button id="litebtn">Lite mode: Off</button></div>
+    <div class="note" id="litenote" style="margin-top:10px;display:none">Lite mode is on: no blur, no rolling or fading animation, no shadows. Your other settings are kept.</div></section>
+  <section class="card wide" data-t="ish"><h3>Ishan card: text and layout</h3>
+    <div class="row"><button id="ishow">Show Ishan card</button><button id="iedit">Move and resize items</button><button id="irl">Reset layout</button><button id="irt">Reset texts</button></div>
+    <div id="itx"></div>
+    <div class="note" style="margin-top:10px">Typing needs a keyboard app on the stereo (for example Gboard). In Contacts and Address, the words before the first colon are drawn in the glow colour.</div></section>
+  <section class="card wide" data-t="ish"><h3>Speedometer style (16)</h3><div class="row" id="smst"></div>
+    <h3 class="sub">Dial goes up to</h3><div class="row" id="smx"></div></section>
+  <section class="card wide" data-t="ish"><h3>Add to the card</h3>
+    <div class="row"><button id="iatx">Add text box</button><label class="btn">Add photo<input id="ipa" type="file" accept="image/*" hidden></label><label class="btn">Logo photo<input id="ipl" type="file" accept="image/*" hidden></label><button id="irlg">Reset logo</button><button id="icl">Remove added items</button></div>
+    <div class="note" style="margin-top:10px">Added items open the editor so you can move and resize them. Photos are shrunk to fit; PNG keeps its transparent background.</div></section>
+  <section class="card wide" data-t="ish"><h3>Clock style</h3><div class="row" id="cstl"></div></section>
+  <section class="card wide" data-t="ish"><h3>Colours</h3>
+    <div class="row"><span style="min-width:9em">Glow</span><span class="row" id="cys"></span><input id="cyc" class="cp" type="color" aria-label="Custom glow colour"></div>
+    <div class="row"><span style="min-width:9em">Second colour</span><span class="row" id="o2s"></span><input id="o2c" class="cp" type="color" aria-label="Custom second colour"></div>
+    <div class="row"><span style="min-width:9em">Background</span><span class="row" id="bgs"></span></div>
+    <div class="row"><span style="min-width:9em">Custom background</span><input id="b1c" class="cp" type="color" aria-label="Background centre colour"><input id="b2c" class="cp" type="color" aria-label="Background edge colour"><button id="ind">Lines on / off</button></div>
+    <div class="note" style="margin-top:10px">Colour of a single item: Move and resize items, tap the item, then Colour.</div></section>
+  <section class="card wide" data-t="ish"><h3>More fonts</h3>
+    <div class="row"><label class="btn">Import font file (.ttf / .otf)<input id="ifn" type="file" hidden></label><button id="ifr">Remove imported fonts</button></div>
+    <div class="note" id="ifm" style="margin-top:10px">Imported fonts appear at the end of the font lists. Up to 4 fonts of 1.5 MB each.</div></section>
+  <section class="card wide" data-t="ish"><h3>Font for all card text</h3><div class="row" id="fall"></div></section>
+  <section class="card" data-t="spd"><h3>Speed correction</h3>
+    <div class="row wsl"><div class="sl"><span>Correction</span><input id="cal" type="range" min="-10" max="10" step="0.5"><span class="v" id="calt"></span></div></div>
+    <div class="note" id="caln" style="margin-top:10px">Speed comes straight from GPS (Doppler), normally within about 1 km/h. Most cars show 2 to 5% higher than the real speed, so set the correction to match your dash if you want. It applies to every design.</div></section>
+  <section class="card andr" data-t="dck"><h3>Hide the stereo's bottom strip (advanced)</h3>
+    <div class="row"><button id="shide">Hide bottom strip</button><button id="srest">Restore strip</button></div>
+    <div class="note" id="sst" style="margin-top:10px">The strip is drawn by the stereo itself. This only works on a rooted stereo, or after one ADB command (see README). Android 11 and newer may ignore it.</div></section>
+  </div>
+</div>
+<div id="etb">
+  <div class="row"><b id="esel">Tap an item</b><input id="etx" class="tin" type="text" placeholder="Text"><button id="eat">+ Text</button><label class="btn">+ Photo<input id="ipb" type="file" accept="image/*" hidden></label></div>
+  <div class="row" id="eitem"><span>Size</span><button id="esm">−</button><input id="esz" type="range" min="0.3" max="3" step="0.02" aria-label="Size"><button id="esp">+</button>
+   <span id="efg" class="row" style="gap:6px"><span>Font</span><button id="efm">‹</button><select id="efs" aria-label="Font"></select><span id="efl" hidden></span><button id="efx">›</button></span>
+   <span id="ewg" class="row" style="gap:6px"><span>Style</span><button id="ewm">‹</button><span id="ewl"></span><button id="ewx">›</button></span>
+   <button id="ehd">Hide</button><button id="eri">Reset item</button><button id="edl">Remove</button></div>
+  <div class="row" id="eic"><span id="ecg" class="row" style="gap:6px"><span>Colour</span><span class="row" id="ecs" style="gap:6px"></span><input id="ecc" class="cp" type="color" aria-label="Item colour"><button id="eca">Auto</button></span>
+   <span id="erg" class="row" style="gap:6px"><span>Corners</span><button id="erc">Square</button></span></div>
+  <div class="row"><span class="note">Drag items to move them. It snaps to the middle.</span><button id="epos">Move this bar</button><button id="edn" class="sel">Done</button></div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const A=x=>Array.prototype.slice.call(x);   // array copy that old WebViews understand (no [...x])
+const st={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const S=Object.assign({d:0,u:'kmh',h24:true,ac:'#ffb020',dim:0,iv:10,wm:'off',wd:40,wb:0,oa:true,f:0,gb:true,tr:true,ro:'smooth',th:'',lite:false,lp:0,tm:false,sw:false,lk:false,sd:true,gm:3,os:0,dk:true,ds:1,dt:'glass',db:0,fav:[],vo:true,vp:'l',tb:'lay',sm:9,sx:1,cal:0,cy:'#4fd0ff',ish:0,ly:{},tx:{},cs:0,cx:[],cn:0,c2:'#ff9a1f',b1:'#0f2339',b2:'#08101c',nd:false},st.get('cd1',{}));
+if(!Array.isArray(S.fav))S.fav=[];
+if(!Array.isArray(S.cx))S.cx=[];
+if(!S.ish){S.ish=1;S.d=15}   // first start of the Ishan version: open on the Ishan card (Settings > Layout to change)
+/* Safe mode: MainActivity adds ?safe=1 after repeated crashes. Lite mode on, wallpaper off (files are kept). */
+const SAFE=/[?&]safe=1/.test(location.search);if(SAFE){S.lite=true;S.wm='off';S.lp=1}
+/* Lite mode: the settings stay saved, but these helpers switch the heavy effects off */
+const OA=()=>S.oa&&!S.lite,TRN=()=>S.tr&&!S.lite,WB=()=>S.lite?0:S.wb;
+const save=()=>st.set('cd1',S);
+let spd=0,acc=null,topSpd=0,fix=0,last=null,disp=0,photos=[],pi=0,cache='',ODS=[],dk='',dtxt='',shownD=-1,swapT=0,lastF=-1,cur=0,THS=[],TH=null;
+const NAMES=['Big clock','Clock and seconds','Analog clock','Big speed','Gauge','Arc speed','Clock + speed','Gauge + clock','Photo + clock','Photo + speed','Photo + both','Photo only','Night dim','Speed + trips','Dashboard','Ishan card'];
+const PHOTO=[0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0];
+const NIGHT=12;
+/* ---------- trip meter (metres, saved in localStorage) ---------- */
+const TR=Object.assign({a:0,b:0,t:0},st.get('cdtrip',{}));
+let trDirty=0,trSaved=0;
+function saveTrip(force){if(!trDirty)return;if(!force&&Date.now()-trSaved<15000)return;st.set('cdtrip',TR);trDirty=0;trSaved=Date.now()}
+setInterval(()=>saveTrip(false),5000);
+addEventListener('pagehide',()=>saveTrip(true));
+window.cdSave=()=>saveTrip(true);          // also called by the Android side when the app leaves the screen
+const DM=()=>S.u==='kmh'?1000:1609.344, DU=()=>S.u==='kmh'?'km':'mi';
+/* ---------- GPS ---------- */
+const sq=x=>x*x;
+function hav(a,b){const R=6371000,r=Math.PI/180,dl=(b.latitude-a.latitude)*r,dn=(b.longitude-a.longitude)*r,x=sq(Math.sin(dl/2))+Math.cos(a.latitude*r)*Math.cos(b.latitude*r)*sq(Math.sin(dn/2));return 2*R*Math.asin(Math.sqrt(x))}
+function onPos(p){const c=p.coords;fix=Date.now();acc=c.accuracy;let v=c.speed;const pv=last;
+ if(v==null||isNaN(v)){v=0;if(pv&&p.timestamp>pv.t&&c.accuracy<40){v=hav(pv,c)/((p.timestamp-pv.t)/1000)}}
+ last={t:p.timestamp,latitude:c.latitude,longitude:c.longitude};
+ spd=v<0.5?0:v;if(spd>topSpd)topSpd=spd;
+ /* distance: only when really moving (>= 3.6 km/h), with a decent fix, and no big gaps or jumps */
+ if(pv&&spd>=1&&c.accuracy<=50){const dt=(p.timestamp-pv.t)/1000;
+  if(dt>=0.2&&dt<=20){const d=hav(pv,c);if(d/dt<100){TR.a+=d;TR.b+=d;TR.t+=d;trDirty=1}}}}
+function startGPS(){if(!navigator.geolocation){$('#gps span').textContent='No GPS support';return}
+ navigator.geolocation.watchPosition(onPos,e=>{$('#gps span').textContent=e.code==1?'GPS blocked: allow location':'Searching GPS'},{enableHighAccuracy:true,maximumAge:0,timeout:15000})}
+const K=()=>S.u==='kmh'?3.6:2.23694;
+const GMS={kmh:[120,160,200,240],mph:[80,100,120,150]};
+const sp=()=>spd*K()*(1+(S.cal||0)/100), MAX=()=>GMS[S.u][S.gm]||GMS[S.u][3], STEP=()=>S.u==='kmh'?20:10, UN=()=>S.u==='kmh'?'km/h':'mph';
+/* over-speed alert: red accent above the limit (2 below it to switch off again, so it does not flicker) */
+let OVER=false;const ACC=()=>OVER?'#ff3b3b':S.ac;
+function chkOver(){const v=sp(),n=S.os>0&&(OVER?v>S.os-2:v>S.os);if(n!==OVER){OVER=n;document.body.classList.toggle('over',n);document.documentElement.style.setProperty('--ac',ACC());cache=''}}
+const DRIVING=()=>sp()>(S.u==='kmh'?8:5);
+/* ---------- time ---------- */
+const p2=n=>(n<10?'0':'')+n;
+function T(){const n=new Date();let h=n.getHours();const ap=h>=12?'PM':'AM';if(!S.h24){h=h%12||12}
+ const k=n.getFullYear()+'-'+n.getMonth()+'-'+n.getDate();
+ if(k!==dk){dk=k;dtxt=n.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})}   // once a day, not every tick
+ return{n,hm:p2(h)+':'+p2(n.getMinutes()),s:p2(n.getSeconds()),ap:S.h24?'':ap,date:S.sd?dtxt:''}}
+const subt=t=>[t.date,t.ap].filter(Boolean).join(' · ');
+/* ---------- odometer component ---------- */
+/* rolling styles: e = easing (e1 = gentler easing for a one-digit step), m = speed multiplier, st = delay per column (cascade), dir = force roll direction, fx = fade/zoom instead of rolling */
+const RS=[{id:'smooth',n:'Smooth',e:'cubic-bezier(.2,.7,.2,1)',m:1},{id:'fast',n:'Fast',e:'cubic-bezier(.2,.7,.2,1)',m:.5},{id:'slow',n:'Slow luxury',e:'cubic-bezier(.4,0,.2,1)',m:2},
+{id:'bounce',n:'Bounce',e:'cubic-bezier(.3,1.5,.5,1)',e1:'cubic-bezier(.3,1.12,.5,1)',m:1.1},{id:'spring',n:'Spring',e:'cubic-bezier(.2,1.9,.45,.9)',e1:'cubic-bezier(.2,1.2,.45,.95)',m:1.4},{id:'mechanical',n:'Mechanical',e:'steps(6,end)',m:.8},
+{id:'linear',n:'Linear',e:'linear',m:1},{id:'accelerate',n:'Accelerate',e:'cubic-bezier(.6,0,1,.6)',m:1},{id:'cascade',n:'Cascade',e:'cubic-bezier(.2,.7,.2,1)',m:1,st:.07},
+{id:'drop',n:'Drop',e:'cubic-bezier(.5,0,.9,.5)',m:.9,dir:-1},{id:'rise',n:'Rise',e:'cubic-bezier(.2,.7,.2,1)',m:1,dir:1,st:.05},{id:'fade',n:'Fade',m:1,fx:'fxf'},{id:'zoom',n:'Zoom pop',m:1,fx:'fxz'}];
+const RSTY=()=>{for(let i=0;i<RS.length;i++)if(RS[i].id===S.ro)return RS[i];return RS[0]};
+const ODO={dur:{hm:.45,sec:.35,sp:.3,ta:.6,tb:.6,tt:.6}};
+function setT(e,p){const v=p===0?'none':'translate3d(0,'+p+'%,0)';e.style.webkitTransform=v;e.style.transform=v}
+function fmtN(n,m){const di=m.indexOf('.'),ip=di<0?m.length:di,dp=di<0?0:m.length-di-1,tot=ip+dp;
+ let s=String(Math.round(Math.max(0,n)*Math.pow(10,dp)));
+ if(s.length>tot)s=new Array(tot+1).join('9');              // too big for the wheels: show all 9s
+ while(s.length<tot)s='0'+s;
+ return dp?s.slice(0,ip)+'.'+s.slice(ip):s}
+/* mask: '0' = digit that is always shown, '#' = digit hidden while it is a leading zero, anything else = fixed character */
+function Odo(el){this.el=el;this.k=el.getAttribute('data-k');this.m=el.getAttribute('data-m');this.c=[];this.s=null;this.n=null;
+ let h='<span class="bl">0</span>';for(let i=0;i<this.m.length;i++){const ch=this.m.charAt(i);
+  if(ch==='#'||ch==='0'){h+='<span class="od"><span class="ot"><i>0</i></span></span>';this.c.push({hm:ch==='#',d:0,z:false,tm:0,od:null,ot:null})}
+  else h+='<span class="os">'+ch+'</span>'}
+ el.innerHTML=h;const l=el.querySelectorAll('.od');
+ for(let i=0;i<l.length;i++){this.c[i].od=l[i];this.c[i].ot=l[i].firstChild;this.c[i].ri=l.length-1-i}
+ if(/(^| )ix( |$)/.test(el.className))this.fit()}
+/* s = text like "07:45" or a number (formatted with the mask); n = number used to pick the roll direction (clock: always forward) */
+Odo.prototype.set=function(s,n){
+ if(typeof s==='number'){if(n==null)n=s;s=fmtN(s,this.m)}
+ const first=this.s===null,dir=(n==null||this.n==null||n>=this.n)?1:-1;
+ if(n!=null)this.n=n;
+ if(s===this.s)return;this.s=s;
+ const dg=s.replace(/[^0-9]/g,'');let lead=true;
+ for(let i=0;i<this.c.length;i++){const c=this.c[i],d=+dg.charAt(i)||0,hide=c.hm&&lead&&d===0;
+  if(!hide)lead=false;
+  if(hide!==c.z){c.z=hide;c.od.className=hide?'od z':'od'}
+  if(d!==c.d)this.roll(c,d,dir,first||!OA())}};
+Odo.prototype.roll=function(c,b,dir,inst){
+ const R=RSTY(),a=c.d,ot=c.ot;c.d=b;clearTimeout(c.tm);if(R.dir)dir=R.dir;
+ ot.style.webkitTransition='none';ot.style.transition='none';
+ if(inst||R.fx){ot.innerHTML='<i>'+b+'</i>';setT(ot,0);if(R.fx&&!inst){const o=c.od;o.className=c.z?'od z':'od';void o.offsetHeight;o.className='od '+R.fx}return}
+ const n=dir>0?(b-a+10)%10:(a-b+10)%10;                      // how many digits the wheel passes (1 to 9)
+ let h='';for(let k=0;k<=n;k++)h+='<i>'+(((dir>0?a:b)+k)%10)+'</i>';
+ const full=n/(n+1)*100,d=Math.min(1.4,(ODO.dur[this.k]||.3)*(1+.1*(n-1))*R.m),dl=(R.st||0)*c.ri;
+ ot.innerHTML=h;setT(ot,dir>0?0:-full);
+ void ot.offsetHeight;                                       // flush so the transition starts from here
+ const tr=d+'s '+((n===1&&R.e1)||R.e)+' '+dl+'s';
+ ot.style.webkitTransition='-webkit-transform '+tr;ot.style.transition='transform '+tr;
+ setT(ot,dir>0?-full:0);
+ c.tm=setTimeout(function(){ot.style.webkitTransition='none';ot.style.transition='none';ot.innerHTML='<i>'+b+'</i>';setT(ot,0)},(d+dl)*1000+80)};
+/* digit width in em, measured per number from its own font (Ishan card items each have their own font) */
+const DWC={};
+function dwOf(el){const cs=getComputedStyle(el),key=cs.fontFamily+'|'+cs.fontWeight;if(DWC[key])return DWC[key];
+ const p=document.createElement('span');p.style.cssText='position:absolute;visibility:hidden;left:-9999px;top:0;font-size:100px;line-height:1;white-space:nowrap';
+ for(let d=0;d<10;d++){const q=document.createElement('span');q.style.display='inline-block';q.textContent=d;p.appendChild(q)}
+ el.appendChild(p);let mx=0;for(let i=0;i<10;i++){const w=p.children[i].offsetWidth;if(w>mx)mx=w}el.removeChild(p);
+ if(!mx)return 0;const r=mx/100+.015;DWC[key]=r;return r}
+Odo.prototype.fit=function(){const w=dwOf(this.el);if(w>.2&&w<1.2){try{this.el.style.setProperty('--dw',w.toFixed(3)+'em')}catch(e){}}};
+function refit(){for(const k in DWC)delete DWC[k];for(let i=0;i<ODS.length;i++)if(ODS[i].fit)ODS[i].fit()}
+if(document.fonts){document.fonts.onloadingdone=refit;if(document.fonts.ready)document.fonts.ready.then(refit)}
+/* display fonts: fd = CSS font stack, sc = width factor (keeps the layouts sized for the narrow Condensed font), f = font to preload */
+const FONTS=[{n:'Condensed',fd:"'CD Anton','Arial Narrow',Arial,sans-serif",sc:1,f:'600 60px "CD Anton"'},{n:'Modern',fd:"'CD Inter',Roboto,Arial,sans-serif",sc:.74,f:'600 60px "CD Inter"'},{n:'Classic',fd:"'CD Fira','Trebuchet MS',Arial,sans-serif",sc:.85,f:'600 60px "CD Fira"'}];
+/* digit width in em = the widest digit of the display font, so every column fits (re-measured when fonts load or change) */
+function measureDigits(){try{const F=FONTS[S.f]||FONTS[0],p=document.createElement('div');
+ p.style.cssText='position:absolute;visibility:hidden;left:-9999px;top:0;font-size:100px;font-weight:600;white-space:nowrap;-webkit-font-variant-numeric:tabular-nums;font-variant-numeric:tabular-nums';
+ p.style.fontFamily=F.fd;let h='';for(let i=0;i<10;i++)h+='<span>'+i+'</span>';p.innerHTML=h;document.body.appendChild(p);
+ let w=0;const l=p.children;for(let i=0;i<l.length;i++)w=Math.max(w,l[i].getBoundingClientRect().width/100);
+ document.body.removeChild(p);if(w>.2&&w<1)document.documentElement.style.setProperty('--dw',(w+.015).toFixed(3)+'em')}catch(e){}}
+function applyFont(){if(lastF===S.f)return;lastF=S.f;const F=FONTS[S.f]||FONTS[0],r=document.documentElement.style;
+ r.setProperty('--fd',F.fd);r.setProperty('--fsc',F.sc);measureDigits();
+ try{if(document.fonts&&document.fonts.load)document.fonts.load(F.f).then(measureDigits,function(){})}catch(e){}
+ setTimeout(measureDigits,1500)}
+measureDigits();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(measureDigits);setTimeout(measureDigits,3000);
+const odo=(k,m,c)=>'<span class="odo'+(c?' '+c:'')+'" data-k="'+k+'" data-m="'+m+'"></span>';
+const HM=()=>S.h24?'00:00':'#0:00';
+const SPM='##0';
+function oval(k,t){
+ if(k==='hm')return[t.hm];
+ if(k==='sec')return[t.s];
+ if(k==='gh')return['888'];
+ if(k==='sp')return[Math.min(999,Math.round(sp()))];
+ return[(k==='ta'?TR.a:k==='tb'?TR.b:TR.t)/DM()]}
+function mount(){ODS=[];const l=$('#view').querySelectorAll('.odo');for(let i=0;i<l.length;i++)ODS.push(new Odo(l[i]))}
+/* ---------- renderers (structure only; numbers are updated by upd() so the digits can roll) ---------- */
+const GC=(k,d)=>TH&&TH.gauge&&TH.gauge[k]||d;
+function gauge(cls){const max=MAX(),step=STEP(),n=max/step;let a='';
+ for(let i=0;i<=n;i++){const g=(-135+270*i/n)*Math.PI/180,s=Math.sin(g),c=Math.cos(g);
+  a+=`<line x1="${200+s*148}" y1="${200-c*148}" x2="${200+s*172}" y2="${200-c*172}" stroke="${i/n>.85?'#e5484d':GC('tick','#f3f1ec')}" stroke-width="4"/><text x="${200+s*122}" y="${200-c*122+8}" font-size="22" font-weight="600">${i*step}</text>`}
+ return`<div class="gw gg ${cls||''}"><svg viewBox="0 0 400 400"><circle cx="200" cy="200" r="190" fill="${GC('face','rgba(255,255,255,.045)')}" stroke="rgba(255,255,255,.2)" stroke-width="3"/>${a}<g id="nd" transform="rotate(-135 200 200)"><polygon points="195,214 205,214 201,46 199,46" fill="${GC('needle',ACC())}"/></g><circle cx="200" cy="200" r="16" fill="#14171a" stroke="${ACC()}" stroke-width="4"/></svg><div class="gc"><div class="gn">${odo('sp',SPM)}</div><div class="gu">${UN()}</div></div></div>`}
+const ARC_C=2*Math.PI*100,ARC_L=ARC_C*.75;
+const arc=()=>`<div class="gw ga"><svg viewBox="0 0 240 240"><g transform="rotate(135 120 120)"><circle cx="120" cy="120" r="100" fill="none" stroke="#22272b" stroke-width="16" stroke-linecap="round" stroke-dasharray="${ARC_L} ${ARC_C}"/><circle id="av" cx="120" cy="120" r="100" fill="none" stroke="${ACC()}" stroke-width="16" stroke-linecap="round" stroke-dasharray="0.1 ${ARC_C}"/></g></svg><div class="gc"><div class="gn">${odo('sp',SPM)}</div><div class="gu">${UN()}</div></div></div>`;
+function analog(){let k='';
+ for(let i=0;i<60;i++){const g=i*6*Math.PI/180,l=i%5?8:20;k+=`<line x1="${200+Math.sin(g)*(184-l)}" y1="${200-Math.cos(g)*(184-l)}" x2="${200+Math.sin(g)*184}" y2="${200-Math.cos(g)*184}" stroke="${i%5?'#6b7075':'#f3f1ec'}" stroke-width="${i%5?2:5}"/>`}
+ return`<svg viewBox="0 0 400 400">${k}<g id="ah"><line x1="200" y1="215" x2="200" y2="100" stroke="#f3f1ec" stroke-width="12" stroke-linecap="round"/></g><g id="am"><line x1="200" y1="220" x2="200" y2="52" stroke="#f3f1ec" stroke-width="8" stroke-linecap="round"/></g><g id="as"><line x1="200" y1="228" x2="200" y2="40" stroke="${S.ac}" stroke-width="3"/></g><circle cx="200" cy="200" r="9" fill="${S.ac}"/></svg>`}
+const tile=(l,k,m)=>`<div class="tile"><div class="tl">${l}</div><div class="tv">${odo(k,m)}<span class="tu">${DU()}</span></div></div>`;
+const TRIPM='###0.0',TOTM='000000';
+/* ---------- Ishan card: 10 speedometer styles + free layout ---------- */
+const ISH=15;
+const iodo=(k,m,c)=>odo(k,m,(c?c+' ':'')+'ix');   // 'ix' = this number measures its own font (each card item can use a different font)
+const IFONTS=[['Tektur','Tektur'],['Big Shoulders','BigShoulders'],['Jura','Jura'],['Outfit','Outfit'],['Anton','Anton'],['Smooch Sans','SmoochSans'],['Poiret One','PoiretOne'],['Italiana','Italiana'],['Erica One','EricaOne'],['JetBrains Mono','JetBrainsMono'],['Silkscreen','Silkscreen'],['Work Sans','WorkSans']];
+const fidx=i=>((i%IFONTS.length)+IFONTS.length)%IFONTS.length;
+const fstack=i=>{const f=IFONTS[fidx(i)];return f[2]||("'"+f[1]+"','Arial Narrow',Arial,sans-serif")};
+/* more fonts: the app's own, Android system fonts, and fonts imported from a file ([label, family, raw css stack]) */
+[['Inter','CD Inter'],['Fira Sans','CD Fira'],['Serif','','Georgia,"Times New Roman",serif'],['Monospace','','"Courier New",Courier,monospace'],['Typewriter','','"serif-monospace","Courier New",monospace'],['Cursive','','cursive,"Comic Sans MS"'],['Casual','','casual,"Comic Sans MS",cursive'],['Condensed','','"sans-serif-condensed","Arial Narrow",sans-serif'],['Thin','','"sans-serif-thin","Helvetica Neue",sans-serif'],['Light','','"sans-serif-light",sans-serif'],['Medium','','"sans-serif-medium",sans-serif'],['Black','','"sans-serif-black",Arial,sans-serif']].forEach(f=>IFONTS.push(f));
+const NBASE=IFONTS.length;
+function loadCF(){IFONTS.length=NBASE;const old=document.getElementById('cfst');if(old)old.parentNode.removeChild(old);
+ const l=st.get('cdf',[]);if(!l.length)return;let css='';
+ l.forEach((f,i)=>{css+="@font-face{font-family:'CF"+i+"';src:url("+f.d+");font-weight:normal;font-style:normal}";IFONTS.push([f.n,'CF'+i])});
+ const s=document.createElement('style');s.id='cfst';s.textContent=css;document.head.appendChild(s)}
+loadCF();
+const ISH_TX={company:'ISHAN TOURS AND TRAVELS',tag:'Your Journey Our Responsibility',name:'ZISHAN AKHTAR SHAIKH',title:'OWNER',phone:'Contacts : 9324861149 / 9322881188',addr:'Address : Off: Ghodbunder Road, Hiranandani Estate, Thane(W) 400615'};
+const tx=k=>(S.tx&&S.tx[k]!=null)?S.tx[k]:(ISH_TX[k]!=null?ISH_TX[k]:'');
+/* x,y = centre of the item in % of the screen, s = size multiplier, f = font number, v:0 = hidden */
+const ISH_EL=[
+ {id:'logo',n:'Logo',t:'img',x:19,y:36,s:1,f:0},
+ {id:'company',n:'Company name',t:'txt',x:20,y:72,s:1,f:1},
+ {id:'tag',n:'Tagline',t:'txt',x:20,y:79,s:1,f:2},
+ {id:'name',n:'Owner name',t:'txt',x:70,y:14,s:1,f:1},
+ {id:'title',n:'Title',t:'txt',x:70,y:22,s:1,f:0},
+ {id:'phone',n:'Contacts',t:'txt',lab:1,x:70,y:34,s:1,f:3},
+ {id:'addr',n:'Address',t:'txt',lab:1,x:70,y:46,s:1,f:3},
+ {id:'speedo',n:'Speedometer',t:'spd',x:70,y:76,s:.85,f:0},
+ {id:'clock',n:'Clock',t:'clk',x:91,y:27,s:.8,f:0}];
+const ISH_DEF={};ISH_EL.forEach(d=>{ISH_DEF[d.id]=d});
+const ALL=()=>ISH_EL.concat(S.cx||[]);
+const dOf=id=>ISH_DEF[id]||(S.cx||[]).filter(d=>d.id===id)[0];
+const isCx=id=>!ISH_DEF[id]&&!!dOf(id);
+const picGet=id=>{try{return localStorage.getItem('cdp_'+id)}catch(e){return null}};
+const picPut=(id,u)=>{try{localStorage.setItem('cdp_'+id,u);return true}catch(e){return false}};
+const lay=id=>Object.assign({},dOf(id),(S.ly&&S.ly[id])||{});
+function setLay(id,o){if(!S.ly)S.ly={};S.ly[id]=Object.assign(S.ly[id]||{},o);save()}
+const fx=n=>n.toFixed(1);
+const SXV=()=>(S.u==='kmh'?[120,180,240]:[80,120,160])[S.sx||0]||180;
+const stepFor=M=>M<=100?10:M<=180?20:40;
+const CYD=()=>S.cy||'#4fd0ff';
+const zc=f=>f>=.85?'#ff5a3c':f>=.65?ACC():CYD();
+function pol(a,r,cx,cy){cx=cx==null?200:cx;cy=cy==null?200:cy;const g=a*Math.PI/180;return[cx+Math.sin(g)*r,cy-Math.cos(g)*r]}
+function arcP(a0,a1,r,cx,cy){const p=pol(a0,r,cx,cy),q=pol(a1,r,cx,cy);return'M'+fx(p[0])+' '+fx(p[1])+'A'+r+' '+r+' 0 '+((a1-a0)>180?1:0)+' 1 '+fx(q[0])+' '+fx(q[1])}
+const RG={};
+function ringS(id,r,sweep,start,col,w,cx,cy,fr){cx=cx==null?200:cx;cy=cy==null?200:cy;const C=2*Math.PI*r,L=C*sweep/360;RG[id]=[L,C];
+ return'<circle id="'+id+'" cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round" stroke-dasharray="'+Math.max(L*(fr||0),.1)+' '+C+'" transform="rotate('+(start-90)+' '+cx+' '+cy+')"/>'}
+function ringT(r,sweep,start,col,w,cx,cy,op){cx=cx==null?200:cx;cy=cy==null?200:cy;const C=2*Math.PI*r,L=C*sweep/360;
+ return'<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+col+'" stroke-opacity="'+(op==null?1:op)+'" stroke-width="'+w+'" stroke-linecap="round" stroke-dasharray="'+L+' '+C+'" transform="rotate('+(start-90)+' '+cx+' '+cy+')"/>'}
+function setRing(id,f,col){const e=document.getElementById(id),g=RG[id];if(!e||!g)return;e.setAttribute('stroke-dasharray',Math.max(g[0]*f,.1)+' '+g[1]);if(col)e.setAttribute('stroke',col)}
+function nd(id,deg,cx,cy){const e=document.getElementById(id);if(e)e.setAttribute('transform','rotate('+deg.toFixed(1)+' '+cx+' '+cy+')')}
+function tickSet(M,st,a0,a1,r0,r1,rl,fs,redF,cx,cy,col,redCol,minor){let s='';const n=M/st;
+ for(let i=0;i<=n;i++){const a=a0+(a1-a0)*i/n,p=pol(a,r0,cx,cy),q=pol(a,r1,cx,cy),red=redF!=null&&i/n>=redF,cl=red?redCol:col;
+  s+='<line x1="'+fx(p[0])+'" y1="'+fx(p[1])+'" x2="'+fx(q[0])+'" y2="'+fx(q[1])+'" stroke="'+cl+'" stroke-width="4"/>';
+  if(fs){const l=pol(a,rl,cx,cy);s+='<text x="'+fx(l[0])+'" y="'+fx(l[1]+fs*.36)+'" font-size="'+fs+'" style="fill:'+cl+'">'+i*st+'</text>'}
+  if(minor&&i<n){for(let j=1;j<minor;j++){const k=(i+j/minor)/n,b=a0+(a1-a0)*k,p2=pol(b,r1-(r1-r0)*.5,cx,cy),q2=pol(b,r1,cx,cy);
+   s+='<line x1="'+fx(p2[0])+'" y1="'+fx(p2[1])+'" x2="'+fx(q2[0])+'" y2="'+fx(q2[1])+'" stroke="'+(redF!=null&&k>=redF?redCol:col)+'" stroke-opacity=".6" stroke-width="2"/>'}}}
+ return s}
+const NUM=(top,fs,col,ex)=>'<div class="sn" style="top:'+top+'%;font-size:'+fs+'em;'+(col?'color:'+col+';':'')+(ex||'')+'">'+iodo('sp',SPM)+'</div>';
+const UNT=(top,fs,col,ex)=>'<div class="su" style="top:'+top+'%;font-size:'+fs+'em;color:'+col+';'+(ex||'')+'">'+UN()+'</div>';
+const SG={n:-1};
+function segUpd(f,N,gid,attr){const n=Math.round(f*N);if(n===SG.n)return;SG.n=n;const g=document.getElementById(gid);if(!g)return;const r=g.childNodes;
+ for(let i=0;i<r.length;i++){const k=i/N;r[i].setAttribute(attr,k>=.85?'#ff5a3c':k>=.65?ACC():CYD());r[i].setAttribute(attr+'-opacity',i<n?1:.14)}}
+const bar=f=>{const e=document.getElementById('mb');if(e)e.style.width=(f*100)+'%'};
+/* Each style: w = width in vmin, a = height/width, b() = markup, u(f) = move the needle/bar (f = 0..1 of the dial) */
+const SPDS=[
+ {n:'Neon dial',w:46,a:1,
+  b(){const M=SXV(),st=stepFor(M),c=CYD();
+   return'<svg viewBox="0 0 400 400"><circle cx="200" cy="200" r="194" fill="#07111d" stroke="'+c+'" stroke-opacity=".22" stroke-width="12"/><circle cx="200" cy="200" r="188" fill="#081626" stroke="'+c+'" stroke-width="4"/><circle cx="200" cy="200" r="176" fill="none" stroke="'+c+'" stroke-opacity=".3" stroke-width="2"/>'
+   +'<path d="'+arcP(-135+270*.85,135,158)+'" fill="none" stroke="'+ACC()+'" stroke-width="8" stroke-opacity=".9"/>'
+   +tickSet(M,st,-135,135,134,152,110,24,.85,200,200,'#e8f6ff','#ff7a3c',2)
+   +'<g id="mn" transform="rotate(-135 200 200)"><polygon points="196,214 204,214 201,52 199,52" fill="'+c+'"/><polygon points="199,52 201,52 200,38" fill="'+ACC()+'"/></g><circle cx="200" cy="200" r="15" fill="#081626" stroke="'+c+'" stroke-width="4"/></svg>'
+   +NUM(60,.2,'#fff')+UNT(80,.055,c)},
+  u(f){nd('mn',-135+270*f,200,200)}},
+ {n:'Classic',w:46,a:1,
+  b(){const M=SXV(),st=stepFor(M);
+   return'<svg viewBox="0 0 400 400"><circle cx="200" cy="200" r="194" fill="#0b0b0c" stroke="#3a3d42" stroke-width="8"/>'
+   +tickSet(M,st,-135,135,158,184,128,24,.85,200,200,'#f3f1ec','#e5484d',5)
+   +'<g id="mn" transform="rotate(-135 200 200)"><polygon points="195,216 205,216 201,46 199,46" fill="'+ACC()+'"/></g><circle cx="200" cy="200" r="16" fill="#14171a" stroke="'+ACC()+'" stroke-width="4"/></svg>'
+   +NUM(62,.19,'#fff')+UNT(80,.055,ACC())},
+  u(f){nd('mn',-135+270*f,200,200)}},
+ {n:'Digital LCD',w:56,a:.5,
+  b(){const c=CYD();
+   return'<div class="lcd" style="border-color:'+c+';box-shadow:0 0 .03em '+c+'"><div class="lt" style="color:'+c+'">SPEED</div><div class="lg"><span class="'+'odo ghost ix'+'" data-k="gh" data-m="000"></span><div class="lm2" style="color:#fff">'+iodo('sp',SPM)+'</div></div><div class="lu" style="color:'+c+'">'+UN()+'</div><div class="lb"><i id="mb" style="background:'+c+'"></i></div></div>'},
+  u(f){bar(f)}},
+ {n:'Arc ring',w:46,a:1,
+  b(){const M=SXV(),c=CYD();
+   return'<svg viewBox="0 0 400 400">'+ringT(168,270,-135,'#233446',26)+ringS('mr',168,270,-135,c,26,200,200,0)
+   +'<text x="92" y="384" font-size="28" style="fill:#8a8f94">0</text><text x="308" y="384" font-size="28" style="fill:#8a8f94">'+M+'</text></svg>'
+   +NUM(36,.3,'#fff')+UNT(62,.07,ACC())},
+  u(f){setRing('mr',f,zc(f))}},
+ {n:'Half circle',w:60,a:.725,
+  b(){const M=SXV(),st=stepFor(M),c=CYD();
+   return'<svg viewBox="0 20 400 290"><path d="'+arcP(-90,90,165)+'" fill="none" stroke="#1d2c3d" stroke-width="22"/><path d="'+arcP(-90+180*.85,90,165)+'" fill="none" stroke="#ff5a3c" stroke-width="22"/>'
+   +tickSet(M,st,-90,90,128,146,102,17,.85,200,200,'#e8f6ff','#ff7a3c',2)
+   +'<g id="mn" transform="rotate(-90 200 200)"><polygon points="195,210 205,210 201,52 199,52" fill="'+ACC()+'"/></g><circle cx="200" cy="200" r="14" fill="#081626" stroke="'+c+'" stroke-width="4"/></svg>'
+   +NUM(67,.2,'#fff')+UNT(80,.06,c,'left:64%;right:auto;text-align:left')},
+  u(f){nd('mn',-90+180*f,200,200)}},
+ {n:'LED bar',w:64,a:.6,
+  b(){const N=30;let s='';SG.n=-1;
+   for(let i=0;i<N;i++){const h=34+i*1.6;s+='<rect x="'+fx(i*13.3)+'" y="'+fx(90-h)+'" width="9.6" height="'+fx(h)+'" rx="2" fill="'+CYD()+'" fill-opacity=".14"/>'}
+   return'<div class="led"><div class="ln">'+iodo('sp',SPM)+'<span class="lun" style="color:'+ACC()+'">'+UN()+'</span></div><svg viewBox="0 0 400 92"><g id="mg">'+s+'</g></svg></div>'},
+  u(f){segUpd(f,30,'mg','fill')}},
+ {n:'Segment ring',w:46,a:1,
+  b(){const N=48,M=SXV();let s='';SG.n=-1;
+   for(let i=0;i<N;i++){const a=-135+270*i/(N-1),p=pol(a,140),q=pol(a,178);s+='<line x1="'+fx(p[0])+'" y1="'+fx(p[1])+'" x2="'+fx(q[0])+'" y2="'+fx(q[1])+'" stroke="'+CYD()+'" stroke-opacity=".14" stroke-width="7" stroke-linecap="round"/>'}
+   return'<svg viewBox="0 0 400 400"><g id="mg">'+s+'</g><text x="92" y="384" font-size="28" style="fill:#8a8f94">0</text><text x="308" y="384" font-size="28" style="fill:#8a8f94">'+M+'</text></svg>'+NUM(36,.3,'#fff')+UNT(62,.07,ACC())},
+  u(f){segUpd(f,48,'mg','stroke')}},
+ {n:'Minimal',w:46,a:1,
+  b(){return'<svg viewBox="0 0 400 400">'+ringT(184,360,0,'#ffffff',4,200,200,.15)+ringS('mr',184,360,0,ACC(),10,200,200,0)+'</svg>'+NUM(31,.4,'#fff')+UNT(67,.07,CYD())},
+  u(f){setRing('mr',f)}},
+ {n:'Racing',w:46,a:1,
+  b(){const M=SXV(),st=stepFor(M),c=CYD();
+   return'<svg viewBox="0 0 400 400"><circle cx="200" cy="200" r="194" fill="#101216" stroke="#aeb7c4" stroke-width="8"/><circle cx="200" cy="200" r="184" fill="#050506" stroke="#2a2d33" stroke-width="4"/>'
+   +'<path d="'+arcP(-135+270*.85,135,160)+'" fill="none" stroke="#e5252a" stroke-width="12"/>'
+   +tickSet(M,st,-135,135,126,148,102,22,.85,200,200,'#f1f1f1','#ff4a4a',5)
+   +'<g id="mn" transform="rotate(-135 200 200)"><polygon points="196,240 204,240 202,56 198,56" fill="#e5252a"/></g><circle cx="200" cy="200" r="18" fill="#111" stroke="#aeb7c4" stroke-width="4"/>'
+   +'<rect x="140" y="288" width="120" height="50" rx="8" fill="#000" stroke="'+c+'" stroke-width="2"/><text x="200" y="364" font-size="24" style="fill:'+c+'">'+UN()+'</text></svg>'+NUM(73,.11,c)},
+  u(f){nd('mn',-135+270*f,200,200)}},
+ {n:'Dash combo',w:84,a:.45,
+  b(){const M=SXV(),st=stepFor(M),c=CYD();
+   return'<svg viewBox="0 0 800 360"><rect x="8" y="50" width="420" height="260" rx="22" fill="#07131f" stroke="'+c+'" stroke-width="4"/><text x="40" y="96" font-size="26" style="fill:'+c+';text-anchor:start">SPEED</text><text x="40" y="288" font-size="22" style="fill:#8a8f94;text-anchor:start">SPEEDOMETER</text><text x="396" y="264" font-size="30" style="fill:'+c+';text-anchor:end">'+UN()+'</text>'
+   +'<circle cx="610" cy="180" r="172" fill="#07111d" stroke="'+c+'" stroke-width="4"/><circle cx="610" cy="180" r="162" fill="none" stroke="'+c+'" stroke-opacity=".3" stroke-width="2"/>'
+   +tickSet(M,st,-135,135,124,142,100,18,.85,610,180,'#e8f6ff','#ff7a3c',2)
+   +'<g id="mn" transform="rotate(-135 610 180)"><polygon points="606,194 614,194 611,52 609,52" fill="'+c+'"/><polygon points="609,52 611,52 610,40" fill="'+ACC()+'"/></g><circle cx="610" cy="180" r="13" fill="#081626" stroke="'+c+'" stroke-width="4"/></svg>'
+   +'<div class="sn" style="top:30%;font-size:.19em;left:2.5%;right:49%;text-align:right;opacity:.12;color:#fff">'+iodo('gh','000')+'</div>'+NUM(30,.19,'#fff','left:2.5%;right:49%;text-align:right')},
+  u(f){nd('mn',-135+270*f,610,180)}},
+ {n:'Retro amber',w:46,a:1,
+  b(){const M=SXV(),st=stepFor(M),am='#ffb84a';
+   return'<svg viewBox="0 0 400 400"><rect x="6" y="6" width="388" height="388" rx="56" fill="#1a1208" stroke="#6b4a1a" stroke-width="8"/><circle cx="200" cy="200" r="170" fill="#2a1b08" stroke="'+am+'" stroke-opacity=".5" stroke-width="3"/>'
+   +tickSet(M,st,-135,135,134,154,110,22,.85,200,200,am,'#ff5a3c',2)
+   +'<g id="mn" transform="rotate(-135 200 200)"><polygon points="196,224 204,224 201,56 199,56" fill="#ff5a3c"/></g><circle cx="200" cy="200" r="16" fill="#3a260c" stroke="'+am+'" stroke-width="4"/></svg>'
+   +NUM(66,.17,am)+UNT(80,.05,am)},
+  u(f){nd('mn',-135+270*f,200,200)}},
+ {n:'Sweep gauge',w:46,a:1,
+  b(){const M=SXV(),st=stepFor(M);
+   return'<svg viewBox="0 0 400 400">'+ringT(168,270,-135,'#1b2c3f',30)+ringS('mr',168,270,-135,CYD(),30,200,200,0)
+   +tickSet(M,st,-135,135,118,130,0,0,.85,200,200,'#8fa4b8','#ff7a3c',0)
+   +'<text x="92" y="384" font-size="28" style="fill:#8a8f94">0</text><text x="308" y="384" font-size="28" style="fill:#8a8f94">'+M+'</text></svg>'
+   +NUM(40,.26,'#fff')+UNT(64,.06,ACC())},
+  u(f){setRing('mr',f,zc(f))}},
+ {n:'Pill bar',w:66,a:.34,
+  b(){return'<div class="pb"><div class="ph"><span>'+iodo('sp',SPM)+'</span><span class="pun" style="color:'+ACC()+'">'+UN()+'</span></div><div class="pt"><i id="mb" style="background:linear-gradient(90deg,'+CYD()+','+ACC()+')"></i></div></div>'},
+  u(f){bar(f)}},
+ {n:'Dots arc',w:46,a:1,
+  b(){const N=36;let s='';SG.n=-1;
+   for(let i=0;i<N;i++){const p=pol(-135+270*i/(N-1),160);s+='<circle cx="'+fx(p[0])+'" cy="'+fx(p[1])+'" r="9" fill="'+CYD()+'" fill-opacity=".14"/>'}
+   return'<svg viewBox="0 0 400 400"><g id="mg">'+s+'</g></svg>'+NUM(38,.3,'#fff')+UNT(64,.07,ACC())},
+  u(f){segUpd(f,36,'mg','fill')}},
+ {n:'Ruler',w:70,a:.42,
+  b(){const M=SXV(),st=stepFor(M),n=M/(st/2);let s='';
+   for(let i=0;i<=n;i++){const x=20+360*i/n,big=i%2===0;s+='<line x1="'+fx(x)+'" y1="140" x2="'+fx(x)+'" y2="'+(big?108:124)+'" stroke="'+(i/n>=.85?'#ff7a3c':'#e8f6ff')+'" stroke-width="'+(big?4:2)+'"/>';
+    if(big)s+='<text x="'+fx(x)+'" y="164" font-size="20" style="fill:#8a8f94">'+(i/2*st)+'</text>'}
+   return'<svg viewBox="0 0 400 168">'+s+'<g id="rp" transform="translate(20 0)"><polygon points="-11,82 11,82 0,104" fill="'+ACC()+'"/><line x1="0" y1="104" x2="0" y2="140" stroke="'+ACC()+'" stroke-width="4"/></g></svg>'
+   +NUM(0,.17,'#fff')+UNT(34,.05,CYD())},
+  u(f){const g=document.getElementById('rp');if(g)g.setAttribute('transform','translate('+(20+360*f).toFixed(1)+' 0)')}},
+ {n:'Tile',w:50,a:.62,
+  b(){const c=CYD();
+   return'<div class="tl" style="border-color:'+c+';box-shadow:0 0 .03em '+c+'"><div class="tn">'+iodo('sp',SPM)+'</div><div class="tu" style="color:'+ACC()+'">'+UN()+'</div><div class="pt"><i id="mb" style="background:'+c+'"></i></div></div>'},
+  u(f){bar(f)}}];
+/* ---------- clock styles (Ishan card) ---------- */
+const CKC=[];
+const ckSet=(id,v,k)=>{if(CKC[k]===v)return;CKC[k]=v;const e=document.getElementById(id);if(e)e.textContent=v};
+const CKS=[
+ {n:'Rolling digits',fs:0,b(){return iodo('hm',HM(),'cc')}},
+ {n:'Digital + seconds',fs:9,b(){return'<div class="ck1"><span id="ckt"></span><small id="cks"></small></div>'},
+  u(t){ckSet('ckt',t.hm,0);ckSet('cks',':'+t.s+(t.ap?' '+t.ap:''),1)}},
+ {n:'Time + date',fs:9,b(){return'<div class="ck2"><span id="ckt"></span><small id="ckd"></small></div>'},
+  u(t){ckSet('ckt',t.hm+(t.ap?' '+t.ap:''),0);ckSet('ckd',t.date||'',1)}},
+ {n:'Analog',fs:24,b(){let s='';for(let i=0;i<12;i++){const p=pol(i*30,88,100,100),q=pol(i*30,i%3?80:74,100,100);s+='<line x1="'+fx(p[0])+'" y1="'+fx(p[1])+'" x2="'+fx(q[0])+'" y2="'+fx(q[1])+'" stroke="#e8f6ff" stroke-width="'+(i%3?2:4)+'"/>'}
+   return'<div class="ck3"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="96" fill="#07111d" stroke="'+CYD()+'" stroke-width="4"/>'+s
+   +'<g id="ckh" transform="rotate(0 100 100)"><line x1="100" y1="106" x2="100" y2="54" stroke="#fff" stroke-width="7" stroke-linecap="round"/></g>'
+   +'<g id="ckm" transform="rotate(0 100 100)"><line x1="100" y1="108" x2="100" y2="30" stroke="#fff" stroke-width="5" stroke-linecap="round"/></g>'
+   +'<g id="cksc" transform="rotate(0 100 100)"><line x1="100" y1="116" x2="100" y2="24" stroke="'+ACC()+'" stroke-width="2.5" stroke-linecap="round"/></g><circle cx="100" cy="100" r="6" fill="'+ACC()+'"/></svg></div>'},
+  u(t){const n=t.n,s=n.getSeconds(),m=n.getMinutes()+s/60,hh=(n.getHours()%12)+m/60;const k=Math.round(s);if(CKC[0]===k)return;CKC[0]=k;
+   nd('ckh',hh*30,100,100);nd('ckm',m*6,100,100);nd('cksc',s*6,100,100)}},
+ {n:'Neon outline',fs:10,b(){return'<div class="ck4" id="ckt"></div>'},u(t){ckSet('ckt',t.hm,0)}},
+ {n:'Flip cards',fs:8,b(){return'<div class="ck5"><b id="f0"></b><b id="f1"></b><i>:</i><b id="f2"></b><b id="f3"></b></div>'},
+  u(t){const v=t.hm.replace(':','');for(let i=0;i<4;i++)ckSet('f'+i,v.charAt(i),i)}},
+ {n:'Seconds ring',fs:24,b(){return'<div class="ck6"><svg viewBox="0 0 400 400">'+ringT(184,360,0,'#ffffff',8,200,200,.15)+ringS('ckr',184,360,0,ACC(),12,200,200,0)+'</svg><span id="ckt"></span></div>'},
+  u(t){ckSet('ckt',t.hm,0);const s=+t.s;if(CKC[1]!==s){CKC[1]=s;setRing('ckr',s/60)}}},
+ {n:'Pill',fs:6.5,b(){return'<div class="ck7"><span id="ckt"></span><small id="ckd"></small></div>'},
+  u(t){ckSet('ckt',t.hm+(t.ap?' '+t.ap:''),0);ckSet('ckd',t.date||'',1)}}];
+/* ---------- text, placing and editing ---------- */
+let EDIT=false,SEL=null,drag=null;
+function fillText(e,s){e.textContent='';s=s||'';const m=/^([^:]{1,24}:)\s*([\s\S]*)$/.exec(s);
+ if(m&&e.getAttribute('data-lab')){const b=document.createElement('b');b.textContent=m[1]+' ';e.appendChild(b);e.appendChild(document.createTextNode(m[2]))}
+ else e.textContent=s}
+function place(e,id){const L=lay(id),d=dOf(id);if(!d)return;e.style.left=L.x+'%';e.style.top=L.y+'%';
+ const t='translate(-50%,-50%) scale('+L.s+')';e.style.webkitTransform=t;e.style.transform=t;
+ e.style.display=(L.v===0&&!EDIT)?'none':'';e.style.opacity=L.v===0?'.3':'';
+ if(d.t!=='img'&&d.t!=='pic')e.style.fontFamily=fstack(L.f);
+ if(d.t==='txt'||d.t==='clk')e.style.color=L.c||'';
+ const im=(d.t==='img'||d.t==='pic')?e.getElementsByTagName('img')[0]:null;
+ if(im){const r=L.r|0,w=d.t==='img'?50:40;im.style.borderRadius=r===2?'50%':r===1?'8%':'0';
+  if(r===2){im.style.width=w+'vmin';im.style.height=w+'vmin';im.style.objectFit='cover'}else{im.style.width='';im.style.height='auto';im.style.objectFit=''}}}
+function selMark(){const l=document.querySelectorAll('#card .ie');for(let i=0;i<l.length;i++)l[i].classList.toggle('sel',l[i].getAttribute('data-id')===SEL)}
+function buildCard(){const c=document.getElementById('card');if(!c)return;
+ c.innerHTML='<div class="dc dcf"></div><div class="dc dc1"></div><div class="dc dc2"></div><div class="dc dc3"></div><div class="dc dc4"></div>';
+ c.className=(EDIT?'edit':'')+(S.nd?' nodc':'');CKC.length=0;
+ ALL().forEach(d=>{const e=document.createElement('div');e.className='ie';e.id='e-'+d.id;e.setAttribute('data-id',d.id);
+  if(d.t==='img'||d.t==='pic'){const im=document.createElement('img');im.src=d.t==='img'?(picGet('logo')||'img/logo.png'):(picGet(d.id)||'img/logo.png');im.alt='';im.draggable=false;e.appendChild(im);if(d.t==='pic')e.className+=' pic'}
+  else if(d.t==='txt'){if(d.lab)e.setAttribute('data-lab','1');fillText(e,tx(d.id))}
+  else if(d.t==='spd'){const sd=SPDS[S.sm]||SPDS[0];e.className+=' sp';e.style.width=sd.w+'vmin';e.style.height=(sd.w*sd.a)+'vmin';e.style.fontSize=sd.w+'vmin';e.innerHTML=sd.b()}
+  else{const ck=CKS[S.cs||0]||CKS[0];e.className+=' ck';e.style.fontSize=ck.fs?ck.fs+'vmin':'';e.innerHTML=ck.b()}
+  c.appendChild(e);place(e,d.id)});
+ selMark()}
+function setTx(k,v){if(!S.tx)S.tx={};S.tx[k]=v;save();const e=document.getElementById('e-'+k);if(e)fillText(e,v);
+ const i=document.getElementById('tx-'+k);if(i&&document.activeElement!==i)i.value=v;
+ if(SEL===k){const t=$('#etx');if(document.activeElement!==t)t.value=v}}
+const etb=$('#etb');
+function selectEl(id){SEL=id;selMark();const d=id?dOf(id):null,L=d?lay(id):null;
+ $('#esel').textContent=d?d.n:'Tap an item';
+ $('#eitem').style.display=d?'':'none';$('#eic').style.display=d?'':'none';
+ $('#etx').style.display=d&&d.t==='txt'?'':'none';if(d&&d.t==='txt')$('#etx').value=tx(id);
+ const fnt=d&&d.t!=='img'&&d.t!=='pic';
+ $('#efg').style.display=fnt?'':'none';if(fnt)$('#efs').selectedIndex=fidx(L.f);
+ $('#ewg').style.display=d&&(d.t==='spd'||d.t==='clk')?'':'none';
+ if(d&&d.t==='spd')$('#ewl').textContent=(S.sm+1)+'/'+SPDS.length+' '+SPDS[S.sm].n;
+ if(d&&d.t==='clk')$('#ewl').textContent=((S.cs||0)+1)+'/'+CKS.length+' '+CKS[S.cs||0].n;
+ $('#ecg').style.display=d&&(d.t==='txt'||d.t==='clk')?'':'none';
+ $('#erg').style.display=d&&(d.t==='img'||d.t==='pic')?'':'none';
+ if(d&&(d.t==='img'||d.t==='pic'))$('#erc').textContent=['Square','Rounded','Circle'][L.r|0];
+ if(d&&(d.t==='txt'||d.t==='clk')&&/^#[0-9a-f]{6}$/i.test(L.c||''))$('#ecc').value=L.c;
+ $('#edl').style.display=d&&isCx(id)?'':'none';
+ if(d)$('#esz').value=L.s;
+ $('#ehd').textContent=d&&L.v===0?'Show':'Hide'}
+function enterEdit(){S.d=ISH;EDIT=true;openP(false);document.body.classList.add('editing');etb.style.display='block';apply();selectEl(null)}
+function exitEdit(){EDIT=false;SEL=null;drag=null;document.body.classList.remove('editing');etb.style.display='none';apply()}
+function chS(m){if(!SEL)return;const L=lay(SEL),s=Math.max(.3,Math.min(3,+(L.s*m).toFixed(3)));setLay(SEL,{s});place(document.getElementById('e-'+SEL),SEL);$('#esz').value=s}
+function chF(d){if(!SEL)return;setLay(SEL,{f:fidx(lay(SEL).f+d)});place(document.getElementById('e-'+SEL),SEL);selectEl(SEL);setTimeout(refit,250)}
+function chW(d){if(SEL==='clock')S.cs=((S.cs||0)+d+CKS.length)%CKS.length;else S.sm=(S.sm+d+SPDS.length)%SPDS.length;save();buildCard();mount();selectEl(SEL);syncUI()}
+function upE(t){while(t&&t!==document){if(t.classList&&t.classList.contains('ie'))return t;t=t.parentNode}return null}
+/* edit mode: drag items (pointer events, with touch / mouse fallbacks for old WebViews) */
+const eP=e=>{const t=(e.changedTouches&&e.changedTouches[0])||(e.touches&&e.touches[0])||e;return[t.clientX,t.clientY]};
+function eDown(e){if(!EDIT||drag||etb.contains(e.target))return;const t=upE(e.target);if(!t){selectEl(null);return}
+ const id=t.getAttribute('data-id');selectEl(id);const r=document.getElementById('card').getBoundingClientRect(),L=lay(id),p=eP(e);
+ drag={id:id,t:t,sx:p[0],sy:p[1],x:L.x,y:L.y,w:r.width,h:r.height,pid:e.pointerId};
+ try{if(t.setPointerCapture&&e.pointerId!=null)t.setPointerCapture(e.pointerId)}catch(_){}
+ if(e.cancelable)e.preventDefault()}
+function eMove(e){if(!drag)return;if(e.pointerId!=null&&drag.pid!=null&&e.pointerId!==drag.pid)return;const p=eP(e);
+ let x=drag.x+(p[0]-drag.sx)/drag.w*100,y=drag.y+(p[1]-drag.sy)/drag.h*100;
+ x=Math.max(0,Math.min(100,x));y=Math.max(0,Math.min(100,y));if(Math.abs(x-50)<1.2)x=50;if(Math.abs(y-50)<1.2)y=50;
+ drag.nx=x;drag.ny=y;drag.t.style.left=x+'%';drag.t.style.top=y+'%';if(e.cancelable)e.preventDefault()}
+function endDrag(){if(!drag)return;if(drag.nx!=null)setLay(drag.id,{x:+drag.nx.toFixed(2),y:+drag.ny.toFixed(2)});drag=null}
+if(window.PointerEvent){addEventListener('pointerdown',eDown);addEventListener('pointermove',eMove);addEventListener('pointerup',endDrag);addEventListener('pointercancel',endDrag)}
+else if('ontouchstart' in window){addEventListener('touchstart',eDown,{passive:false});addEventListener('touchmove',eMove,{passive:false});addEventListener('touchend',endDrag);addEventListener('touchcancel',endDrag)}
+else{addEventListener('mousedown',eDown);addEventListener('mousemove',eMove);addEventListener('mouseup',endDrag)}
+const FS=(a,b)=>`font-size:${a}vw;font-size:calc(${a}vw*var(--fsc,1));font-size:calc(min(${a}vw,${b}vh)*var(--fsc,1))`;
+function struct(t){const d=S.d;let h='';
+ if(d===0||d===8)h=`<div class="col"><div class="big"${d===8?' style="text-shadow:0 2px 24px #000"':''}>${odo('hm',HM(),'cc')}</div><div class="sm"${d===8?' style="color:var(--fg)"':''}>${subt(t)}</div></div>`;
+ else if(d===1)h=`<div class="col"><div class="big" style="${FS(28,60)};white-space:nowrap">${odo('hm',HM(),'cc')}<span class="mid ac" style="margin-left:2vw;font-size:.55em">${odo('sec','00')}</span></div><div class="sm">${subt(t)}</div></div>`;
+ else if(d===2)h=analog();
+ else if(d===3)h=`<div class="col"><div class="big">${odo('sp',SPM)}</div><div class="unit">${UN()}</div></div>`;
+ else if(d===4)h=gauge();
+ else if(d===5)h=arc();
+ else if(d===6)h=`<div class="col"><div class="mid">${odo('hm',HM(),'cc')}</div><div class="sm">${t.ap}</div></div><div class="col"><div class="mid ac">${odo('sp',SPM)}</div><div class="unit">${UN()}</div></div>`;
+ else if(d===7)h=gauge('g7')+`<div class="col"><div class="mid">${odo('hm',HM(),'cc')}</div><div class="sm">${subt(t)}</div></div>`;
+ else if(d===9)h=`<div class="col" style="text-shadow:0 2px 24px #000"><div class="big">${odo('sp',SPM)}</div><div class="unit">${UN()}</div></div>`;
+ else if(d===10)h=`<div class="col" style="text-shadow:0 2px 24px #000"><div class="big" style="${FS(22,48)}">${odo('hm',HM(),'cc')}</div></div><div class="bar" style="text-shadow:0 2px 16px #000"><div class="mid ac" style="${FS(14,26)};white-space:nowrap">${odo('sp',SPM)} <span class="unit">${UN()}</span></div><div class="sm" style="color:var(--fg)">${t.date}</div></div>`;
+ else if(d===11)h=`<div class="bar" style="text-shadow:0 2px 16px #000"><div class="mid" style="${FS(9,16)}">${odo('hm',HM())}</div></div>`;
+ else if(d===13)h=`<div class="col"><div class="big" style="${FS(26,46)}">${odo('sp',SPM)}</div><div class="unit">${UN()}</div><div class="tiles">${tile('Trip A','ta',TRIPM)}${tile('Trip B','tb',TRIPM)}${tile('Total','tt',TOTM)}</div></div>`;
+ else if(d===14)h=`<div class="col" style="flex:1"><div class="mid" style="${FS(12,22)}">${odo('hm',HM(),'cc')}</div><div class="sm" style="${FS(3.4,6)}">${subt(t)}</div></div><div class="col" style="flex:1.5"><div class="big ac" style="${FS(26,52)}">${odo('sp',SPM)}</div><div class="unit">${UN()}</div></div><div class="col" style="flex:1"><div class="tiles v">${tile('Trip A','ta',TRIPM)}${tile('Trip B','tb',TRIPM)}${tile('Total','tt',TOTM)}</div></div>`;
+ else if(d===ISH)h='<div id="card"></div>';
+ else h=`<div class="bar" style="justify-content:flex-end"><div class="mid" style="${FS(12,22)};color:#3a3f44">${odo('hm',HM())}</div></div>`;
+ return h}
+const rot=(id,deg)=>{const e=document.getElementById(id);if(e)e.setAttribute('transform','rotate('+deg+' 200 200)')};
+function upd(t){
+ for(let i=0;i<ODS.length;i++){const o=ODS[i],r=oval(o.k,t);o.set(r[0],r[1])}
+ const d=S.d;
+ if(d===4||d===7)rot('nd',-135+270*Math.min(disp/MAX(),1));
+ else if(d===5){const e=document.getElementById('av');if(e)e.setAttribute('stroke-dasharray',Math.max(ARC_L*Math.min(disp/MAX(),1),.1)+' '+ARC_C)}
+ else if(d===2){const n=t.n,s=n.getSeconds(),m=n.getMinutes()+s/60,h=(n.getHours()%12)+m/60;rot('ah',h*30);rot('am',m*6);rot('as',s*6)}
+ else if(d===ISH){const sd=SPDS[S.sm]||SPDS[0];sd.u(Math.min(Math.max(disp/SXV(),0),1));const ck=CKS[S.cs||0]||CKS[0];if(ck.u)ck.u(t)}}
+function render(){chkOver();const t=T(),h=struct(t),d=S.d;
+ if(h!==cache){cache=h;
+  const dch=shownD!==-1&&shownD!==S.d,v=$('#view');shownD=S.d;
+  if(dch)toast(NAMES[S.d]);
+  if(dch&&TRN()){v.classList.add('out');clearTimeout(swapT);
+   swapT=setTimeout(function(){const t2=T(),h2=struct(t2);cache=h2;v.innerHTML=h2;if(S.d===ISH)buildCard();mount();upd(t2);v.classList.remove('out')},170)}
+  else{clearTimeout(swapT);v.classList.remove('out');v.innerHTML=h;if(S.d===ISH)buildCard();mount()}}
+ upd(t);
+ const g=$('#gps'),ok=Date.now()-fix<6000&&acc!=null;g.className=ok?'ok':'';
+ if(ok)g.querySelector('span').textContent='GPS ±'+Math.round(acc)+' m'+(topSpd>0?' · top '+Math.round(topSpd*K())+' '+UN():'');
+ else if(navigator.geolocation&&!g.textContent.includes('allow'))g.querySelector('span').textContent='Searching GPS';
+ g.style.display=(d===0||d===1||d===2||d===8||d===11||d===NIGHT)&&!ok?'none':'';
+ applyWall();if(!window.__cdOK){window.__cdOK=1;if(window.cdStarted)cdStarted()}}
+function tick(){try{disp+=(sp()-disp)*.5;render()}catch(e){}setTimeout(tick,document.hidden?1000:S.lite?400:250)}
+tick();
+/* ---------- wallpaper: none / still photo / video / slideshow ---------- */
+const WURL='https://appassets.androidplatform.net/wallpaper/';
+let WALL={video:null,image:null,vs:0,is:0},wsig='',vidErr=false;
+const mb=n=>n>0?(n/1048576).toFixed(n<10485760?1:0)+' MB':'';
+function wallMode(){let m=S.wm;
+ if(S.d===NIGHT)return'off';                                // Night dim: always plain black
+ if(m==='video'&&!WALL.video)m='off';
+ if(m==='photo'&&!WALL.image)m='off';
+ if(m==='slides'&&!photos.length)m='off';
+ if(m==='off'&&TH&&TH.img)m='photo';
+ if(m==='off'&&PHOTO[S.d]&&photos.length)m='slides';        // the four Photo designs still show the slideshow
+ return m}
+function applyWall(){const m=wallMode(),f=m==='video'?WALL.video:m==='photo'?(S.wm==='photo'&&WALL.image?WALL.image:'@t'):'',sig=(TH?TH.id:'')+m+'|'+f+'|'+S.wd+'|'+WB()+'|'+photos.length;
+ if(sig===wsig)return;wsig=sig;
+ const bg=$('#bg'),bi=$('#bgi'),v=$('#bgv');
+ if(m==='photo')bi.style.backgroundImage='url("'+(f==='@t'?TH.img:WURL+f)+'")';
+ if(m==='slides')showPhoto(true);
+ if(m!=='slides'){bg.classList.remove('on');$('#bg2').classList.remove('on')}bi.classList.toggle('on',m==='photo');
+ if(m==='video'){
+  if(v.getAttribute('data-f')!==f){vidErr=false;v.setAttribute('data-f',f);v.src=WURL+f}
+  v.classList.add('on');kickVideo()}
+ else{v.classList.remove('on');try{v.pause()}catch(e){}
+  if(v.getAttribute('data-f')){v.removeAttribute('data-f');v.removeAttribute('src');try{v.load()}catch(e){}}}   // frees the video decoder
+ const fl=WB()>0?'blur('+WB()+'px)':'none',tr=WB()>0?'scale(1.08)':'none';                 // scale hides the soft edges
+ [bg,$('#bg2'),bi,v].forEach(e=>{e.style.webkitFilter=fl;e.style.filter=fl;e.style.webkitTransform=tr;e.style.transform=tr});
+ const sc=$('#scrim');sc.style.background='rgba(0,0,0,'+(S.wd/100)+')';sc.classList.toggle('on',m!=='off');
+ document.body.classList.toggle('hasbg',m!=='off')}
+function kickVideo(){const v=$('#bgv');if(document.hidden||!v.classList.contains('on')||!v.paused||vidErr)return;
+ try{v.muted=true;const p=v.play();if(p&&p.catch)p.catch(function(){})}catch(e){}}
+$('#bgv').addEventListener('error',function(){if(!this.getAttribute('src'))return;vidErr=true;this.classList.remove('on');
+ $('#wst').textContent='This stereo cannot play that video. Try an MP4 (H.264) at 720p or 1080p.'});
+setInterval(kickVideo,4000);window.cdResume=kickVideo;     // Android may pause the video while another app is on top
+function refreshWall(){if(window.CarBridge&&CarBridge.getWallpaper){try{WALL=Object.assign({video:null,image:null,vs:0,is:0},JSON.parse(CarBridge.getWallpaper()))}catch(e){}}
+ wsig='';updWallUI();render()}
+function updWallUI(){const m=S.wm;
+ A($('#wmodes').children).forEach(b=>b.classList.toggle('sel',b.dataset.m===m));
+ ['photo','video','slides'].forEach(k=>{$('#wp-'+k).style.display=m===k?'':'none'});
+ $('#wsl').style.display=m==='off'?'none':'';
+ $('#winame').textContent=WALL.image?'Photo ready ('+mb(WALL.is)+')':'No photo chosen yet';
+ $('#wvname').textContent=WALL.video?'Video ready ('+mb(WALL.vs)+')':'No video chosen yet';
+ $('#wd').value=S.wd;$('#wdt').textContent=S.wd+'%';$('#wb').value=S.wb;$('#wbt').textContent=S.wb?S.wb+' px':'Off'}
+/* called by the Android side */
+window.cdWallBusy=t=>{$('#wst').textContent=t||''};
+window.cdWallpaper=t=>{$('#wst').textContent=t||'';refreshWall()};
+window.cdWallPicked=(k,t)=>{S.wm=k==='video'?'video':'photo';refreshWall();apply();$('#wst').textContent=t||''};
+/* ---------- photos (IndexedDB) ---------- */
+function db(){return new Promise((res,rej)=>{try{const r=indexedDB.open('cardisplay',1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{autoIncrement:true});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+function loadPhotos(){
+ db().then(d=>new Promise(r=>{const q=d.transaction('p').objectStore('p').getAll();q.onsuccess=()=>r(q.result);q.onerror=()=>r([])}))
+ .then(all=>{photos.forEach(u=>URL.revokeObjectURL(u));photos=all.map(b=>URL.createObjectURL(b));pi=0;showPhoto()})
+ .then(null,()=>{photos=[]})
+ .then(()=>{$('#pc').textContent=photos.length+' saved'})}
+function showPhoto(first){if(!photos.length||wallMode()!=='slides')return;
+ const L=[$('#bg'),$('#bg2')],u=photos[pi%photos.length],css='url("'+u+'")';
+ if(first||!L[cur].classList.contains('on')){L[cur].style.backgroundImage=css;L[cur].classList.add('on');L[1-cur].classList.remove('on');return}
+ const n=1-cur,im=new Image();                                  // decode first, then cross-fade to the other layer
+ im.onload=im.onerror=function(){L[n].style.backgroundImage=css;L[n].classList.add('on');L[cur].classList.remove('on');cur=n};im.src=u}
+/* image helpers that also work on old WebViews (no createImageBitmap, no canvas.toBlob) */
+function loadImg(blob,cb){const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);cb(im)};im.onerror=()=>{URL.revokeObjectURL(u);cb(null)};im.src=u}
+function toBlob(c,type,q,cb){try{if(c.toBlob){c.toBlob(cb,type,q);return}}catch(e){}
+ try{const b=atob(c.toDataURL(type,q).split(',')[1]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);cb(new Blob([a],{type:type}))}catch(e){cb(null)}}
+function shrink(f){return new Promise(res=>{loadImg(f,im=>{if(!im){res(f);return}
+ const w=im.naturalWidth,h=im.naturalHeight,k=Math.min(1,1920/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
+ try{c.getContext('2d').drawImage(im,0,0,c.width,c.height)}catch(e){res(f);return}
+ toBlob(c,'image/jpeg',.88,b=>{c.width=c.height=1;res(b||f)})})})}
+function addPhotos(files){const blobs=[];let p=Promise.resolve();
+ files.forEach(f=>{p=p.then(()=>shrink(f)).then(b=>{blobs.push(b)})});
+ p.then(()=>db()).then(d=>new Promise(r=>{const tx=d.transaction('p','readwrite');blobs.forEach(b=>tx.objectStore('p').add(b));tx.oncomplete=r;tx.onerror=r}))
+ .then(null,()=>{$('#pc').textContent='Could not save photos'}).then(loadPhotos)}
+function clearPhotos(){db().then(d=>new Promise(r=>{const tx=d.transaction('p','readwrite');tx.objectStore('p').clear();tx.oncomplete=r;tx.onerror=r}))
+ .then(null,()=>{}).then(()=>{loadPhotos();$('#bg').style.backgroundImage='';$('#bg2').style.backgroundImage=''})}
+let slide;function setSlide(){clearInterval(slide);slide=setInterval(()=>{if(!document.hidden&&photos.length>1){pi++;showPhoto()}},S.iv*1000)}
+function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(function(){e.classList.remove('show')},ms||1400)}
+/* ---------- themes: validate, import (.json / .zip), save, apply ---------- */
+const HEX=/^#[0-9a-f]{3,8}$/i,CSSC=/^(#[0-9a-f]{3,8}|rgba?\([0-9 ,.%]+\))$/i,DEFC={bg:'#050607',fg:'#f3f1ec',mute:'#9aa0a6'};
+THS=st.get('cdthemes',[]);TH=THS.filter(t=>t.id===S.th)[0]||null;
+const tmsg=t=>{$('#tst').textContent=t||''};
+const saveThemes=()=>{try{localStorage.setItem('cdthemes',JSON.stringify(THS));return true}catch(e){return false}};
+function validTheme(j){if(!j||j.format!=='cardisplay-theme')throw 'Not a Car Display theme (format must be "cardisplay-theme").';
+ if(j.version!==1)throw 'Unsupported theme version '+j.version+'.';
+ const nm=String(j.name||'').trim().slice(0,40);if(!nm)throw 'Theme needs a "name".';
+ const t={id:nm.toLowerCase().replace(/[^a-z0-9]+/g,'-'),name:nm,author:String(j.author||'').slice(0,40),colors:{},gauge:{}},c=j.colors||{};
+ ['ac','fg','mute','bg'].forEach(k=>{if(c[k]!=null){if(!HEX.test(c[k]))throw 'Bad colour "'+k+'": use #rrggbb.';t.colors[k]=c[k]}});
+ const g=j.gauge||{};['face','tick','needle'].forEach(k=>{if(g[k]!=null){if(!CSSC.test(g[k]))throw 'Bad gauge colour "'+k+'".';t.gauge[k]=g[k]}});
+ if(j.font!=null){const f=typeof j.font==='string'?FONTS.map(x=>x.n.toLowerCase()).indexOf(j.font.toLowerCase()):j.font;if(!(f>=0&&f<FONTS.length))throw '"font" must be 0-2 or Condensed/Modern/Classic.';t.font=f|0}
+ if(j.design!=null){if(!(j.design>=0&&j.design<NAMES.length))throw '"design" must be 0-'+(NAMES.length-1)+'.';t.design=j.design|0}
+ if(j.roll!=null){if(!RS.some(r=>r.id===j.roll))throw 'Unknown "roll" style: '+j.roll;t.roll=j.roll}
+ const w=j.wallpaper||{};if(w.dim!=null){if(!(w.dim>=0&&w.dim<=90))throw 'wallpaper.dim must be 0-90.';t.dim=Math.round(w.dim/5)*5}
+ if(w.blur!=null){if(!(w.blur>=0&&w.blur<=20))throw 'wallpaper.blur must be 0-20.';t.blur=Math.round(w.blur/2)*2}
+ t.image=typeof w.image==='string'?w.image:'';
+ const lg=j.logo;if(lg){if(typeof lg.image!=='string')throw '"logo.image" must be a file name.';
+  const P=['tl','tc','tr','cl','c','cr','bl','bc','br'],ps=lg.pos==null?'tl':lg.pos;if(P.indexOf(ps)<0)throw '"logo.pos" must be one of: '+P.join(', ')+'.';
+  const sz=lg.size==null?16:lg.size;if(!(sz>=5&&sz<=60))throw '"logo.size" must be 5-60 (percent of the screen height).';
+  t.lgi=lg.image;t.lgp=ps==='c'?'cc':ps;t.lgs=Math.round(sz)}
+ return t}
+/* inflate: raw DEFLATE decoder (RFC 1951), used when the WebView has no DecompressionStream('deflate-raw'). Based on the "puff" approach. */
+function inflateRaw(src){
+ let pos=0,bb=0,bc=0,out=new Uint8Array(Math.max(4096,src.length*3)),op=0;
+ const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],
+ LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0],
+ DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],
+ DE=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13],
+ CO=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+ function bits(n){let v=bb;while(bc<n){if(pos>=src.length)throw 'Damaged zip (data ends early).';v|=src[pos++]<<bc;bc+=8}bb=v>>>n;bc-=n;return v&((1<<n)-1)}
+ function mk(lens,n){const count=new Uint16Array(16),symbol=new Uint16Array(n),offs=new Uint16Array(16);
+  for(let i=0;i<n;i++)count[lens[i]]++;
+  for(let l=1;l<15;l++)offs[l+1]=offs[l]+count[l];
+  for(let i=0;i<n;i++)if(lens[i])symbol[offs[lens[i]]++]=i;
+  return{count:count,symbol:symbol}}
+ function dec(h){let code=0,first=0,index=0;
+  for(let l=1;l<16;l++){code|=bits(1);const c=h.count[l];if(code-c<first)return h.symbol[index+(code-first)];index+=c;first+=c;first<<=1;code<<=1}
+  throw 'Damaged zip (bad code).'}
+ function room(n){if(op+n>out.length){const o=new Uint8Array(Math.max(out.length*2,op+n));o.set(out.subarray(0,op));out=o}}
+ function codes(lc,dc){for(;;){let sym=dec(lc);
+  if(sym<256){room(1);out[op++]=sym}
+  else if(sym===256)return;
+  else{sym-=257;if(sym>=29)throw 'Damaged zip (bad length).';const len=LB[sym]+bits(LE[sym]),ds=dec(dc);if(ds>=30)throw 'Damaged zip (bad distance).';
+   const dist=DB[ds]+bits(DE[ds]);if(dist>op)throw 'Damaged zip (distance too far).';
+   room(len);for(let i=0;i<len;i++){out[op]=out[op-dist];op++}}}}
+ let fl=null,fd=null,last;
+ do{last=bits(1);const type=bits(2);
+  if(type===0){bb=0;bc=0;if(pos+4>src.length)throw 'Damaged zip (data ends early).';const len=src[pos]|(src[pos+1]<<8);pos+=4;
+   if(pos+len>src.length)throw 'Damaged zip (data ends early).';room(len);out.set(src.subarray(pos,pos+len),op);op+=len;pos+=len}
+  else if(type===1){if(!fl){const l=new Uint8Array(288);for(let i=0;i<288;i++)l[i]=i<144?8:i<256?9:i<280?7:8;fl=mk(l,288);const d=new Uint8Array(30);for(let i=0;i<30;i++)d[i]=5;fd=mk(d,30)}codes(fl,fd)}
+  else if(type===2){const nl=bits(5)+257,nd=bits(5)+1,nc=bits(4)+4;if(nl>286||nd>30)throw 'Damaged zip (bad table).';
+   const cl=new Uint8Array(19);for(let i=0;i<nc;i++)cl[CO[i]]=bits(3);const ch=mk(cl,19),ln=new Uint8Array(nl+nd);let i=0;
+   while(i<nl+nd){const sym=dec(ch);
+    if(sym<16)ln[i++]=sym;
+    else{let v=0,r;if(sym===16){if(!i)throw 'Damaged zip (bad table).';v=ln[i-1];r=3+bits(2)}else if(sym===17)r=3+bits(3);else r=11+bits(7);
+     if(i+r>nl+nd)throw 'Damaged zip (bad table).';while(r--)ln[i++]=v}}
+   codes(mk(ln.subarray(0,nl),nl),mk(ln.subarray(nl),nd))}
+  else throw 'Damaged zip (bad block).'}while(!last);
+ return out.subarray(0,op)}
+function inflate(d){                                  // fast built-in decoder when there is one, our own otherwise
+ try{if(window.DecompressionStream&&window.Response)return new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer().then(b=>new Uint8Array(b),()=>inflateRaw(d))}catch(e){}
+ return Promise.resolve(inflateRaw(d))}
+function unzip(buf){return new Promise((ok,bad)=>{const dv=new DataView(buf),u=new Uint8Array(buf),list=[];let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw 'Not a zip file.';
+ const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);
+ for(let i=0;i<n;i++){if(dv.getUint32(p,true)!==0x02014b50)throw 'Damaged zip.';
+  const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true),nm=new TextDecoder().decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+  if(nm.slice(-1)==='/')continue;const ls=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);
+  if(m!==0&&m!==8)throw 'Unsupported zip compression.';
+  list.push({nm:nm,m:m,d:u.subarray(ls,ls+cs)})}
+ const out={};let c=Promise.resolve();
+ list.forEach(f=>{c=c.then(()=>f.m===0?f.d:inflate(f.d)).then(d=>{out[f.nm]=d})});
+ c.then(()=>ok(out),bad)})}
+function imgData(bytes,type,max,alpha){max=max||1280;return new Promise(res=>{loadImg(new Blob([bytes],{type:type}),im=>{if(!im){res(null);return}
+ const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));
+ try{c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(alpha?c.toDataURL('image/png'):c.toDataURL('image/jpeg',.8))}catch(e){res(null)}})})}
+function readBuf(file){return new Promise((ok,bad)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>bad('Could not read that file.');r.readAsArrayBuffer(file)})}
+function readTheme(file){return readBuf(file).then(buf=>{const u=new Uint8Array(buf);
+  if(u[0]===0x50&&u[1]===0x4b)return unzip(buf).then(files=>{const k=Object.keys(files).filter(x=>/(^|\/)theme\.json$/i.test(x))[0];if(!k)throw 'The zip needs a theme.json file.';return[JSON.parse(new TextDecoder().decode(files[k])),files]});
+  return[JSON.parse(new TextDecoder().decode(u)),null]})
+ .then(r=>{const files=r[1],t=validTheme(r[0]),im=t.image,li=t.lgi;t.img='';t.lg='';delete t.image;delete t.lgi;let p=Promise.resolve();
+  if(im)p=p.then(()=>themePic(im,files,1280,6e6,'Wallpaper',false)).then(d=>{t.img=d});
+  if(li)p=p.then(()=>themePic(li,files,520,3e6,'Logo',true)).then(d=>{t.lg=d});
+  return p.then(()=>t)})}
+/* picture inside a theme: a file in the zip, or a data:image/... string. alpha=true keeps PNG/WebP transparency (logos). */
+function themePic(name,files,max,lim,what,alpha){
+ if(name.indexOf('data:image/')===0){if(name.length>4e6)throw what+' image is too big.';return Promise.resolve(name)}
+ if(!files)throw what+': a .json theme must embed the picture as a data:image/... string; use a .zip to include an image file.';
+ const base=name.replace(/^.*\//,''),k=Object.keys(files).filter(x=>x.replace(/^.*\//,'')===base)[0];if(!k)throw what+' file "'+name+'" is not in the zip.';
+ if(files[k].length>lim)throw what+' image is too big (max '+Math.round(lim/1e6)+' MB).';
+ const png=/\.(png|webp)$/i.test(k);
+ return imgData(files[k],/\.png$/i.test(k)?'image/png':/\.webp$/i.test(k)?'image/webp':'image/jpeg',max,alpha&&png).then(d=>{if(!d)throw 'Could not read the '+what.toLowerCase()+' image.';return d})}
+function addTheme(t){THS=THS.filter(x=>x.id!==t.id);THS.push(t);if(!saveThemes()){THS.pop();throw 'Not enough storage for this theme.'}}
+function applyTheme(t){TH=t;S.th=t?t.id:'';
+ if(t){const c=t.colors;if(c.ac)S.ac=c.ac;if(t.font!=null)S.f=t.font;if(t.design!=null)S.d=t.design;if(t.roll)S.ro=t.roll;if(t.dim!=null)S.wd=t.dim;if(t.blur!=null)S.wb=t.blur;toast(t.name)}
+ apply()}
+function themeLogo(){const g=$('#logo'),st=g.style;
+ if(!(TH&&TH.lg&&S.d!==12)){st.display='none';return}                 // Night dim stays dark: no logo
+ const z=TH.lgs||16,p=TH.lgp||'tl',m='2vh';st.display='block';st.backgroundImage='url("'+TH.lg+'")';st.width=st.height=z+'vh';
+ st.top=st.bottom=st.left=st.right=st.marginTop=st.marginLeft='';
+ if(p.charAt(0)==='t')st.top=m;else if(p.charAt(0)==='b')st.bottom='calc(2vh + var(--dk,0px))';else{st.top='50%';st.marginTop='-'+(z/2)+'vh'}
+ if(p.charAt(1)==='l')st.left=m;else if(p.charAt(1)==='r')st.right=m;else{st.left='50%';st.marginLeft='-'+(z/2)+'vh'}}
+function themeVars(){themeLogo();const c=(TH&&TH.colors)||{},r=document.documentElement.style;['bg','fg','mute'].forEach(k=>r.setProperty('--'+k,c[k]||DEFC[k]))}
+function renderThemes(){const l=$('#tlist');l.innerHTML='';
+ if(!THS.length){l.innerHTML='<span class="note">No themes yet. Import a .zip or .json theme.</span>';return}
+ THS.forEach(t=>{const d=document.createElement('div');d.className='tc'+(TH&&TH.id===t.id?' sel':'');
+  d.innerHTML='<b></b><div class="note"></div><div class="tdots"><span></span><span></span><span></span></div><div class="row"><button class="ta">Apply</button><button class="td">Delete</button></div>';
+  d.querySelector('b').textContent=t.name;d.querySelector('.note').textContent=(t.author?'by '+t.author+' · ':'')+RS.filter(r=>r.id===t.roll).map(r=>r.n)[0];
+  const c=t.colors,dots=d.querySelectorAll('.tdots span');dots[0].style.background=c.ac||S.ac;dots[1].style.background=c.fg||DEFC.fg;dots[2].style.background=c.bg||DEFC.bg;
+  if(t.img)d.style.backgroundImage='linear-gradient(rgba(0,0,0,.6),rgba(0,0,0,.6)),url("'+t.img+'")',d.style.backgroundSize='cover';
+  d.querySelector('.ta').onclick=()=>applyTheme(t);
+  const b=d.querySelector('.td');let tm=0;b.onclick=()=>{if(tm){clearTimeout(tm);THS=THS.filter(x=>x.id!==t.id);saveThemes();if(TH&&TH.id===t.id){TH=null;S.th=''}apply();return}
+   b.textContent='Tap again to delete';tm=setTimeout(()=>{tm=0;b.textContent='Delete'},3000)};
+  l.appendChild(d)})}
+$('#tfile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;tmsg('Reading theme...');
+ readTheme(f).then(t=>{addTheme(t);tmsg('Installed "'+t.name+'".');applyTheme(t)}).then(null,x=>tmsg('Could not import: '+(x&&x.message?x.message:x)))};
+$('#tdef').onclick=()=>{TH=null;S.th='';S.ac='#ffb020';S.f=0;S.ro='smooth';S.wd=40;S.wb=0;apply()};
+RS.forEach(r=>{const b=document.createElement('button');b.textContent=r.n;b.onclick=()=>{S.ro=r.id;apply();toast(r.n)};$('#rolls').appendChild(b)});
+/* first run: install the sample themes shipped in assets/themes/ */
+if(!st.get('cdseed',0)&&window.fetch){fetch('themes/index.json').then(r=>r.json()).then(l=>{let p=Promise.resolve();
+ l.forEach(n=>{p=p.then(()=>fetch('themes/'+n)).then(r=>r.json()).then(j=>{addTheme(validTheme(j))}).then(null,()=>{})});return p})
+ .then(()=>{st.set('cdseed',1);renderThemes()}).then(null,()=>{})}
+/* ---------- UI ---------- */
+const panel=$('#panel');let hideT;
+const openP=o=>{panel.classList.toggle('open',o);$('#hint').style.opacity=0;if(o&&window.tinSet)tinSet()};
+function apply(){S.d=(S.d+NAMES.length)%NAMES.length;cache='';save();applyFont();
+ A($('#designs').querySelectorAll('button')).forEach(b=>b.classList.toggle('sel',+b.dataset.i===S.d));
+ $('#ukmh').classList.toggle('sel',S.u==='kmh');$('#umph').classList.toggle('sel',S.u==='mph');
+ $('#h24').classList.toggle('sel',S.h24);$('#h12').classList.toggle('sel',!S.h24);
+ A($('#cols').children).forEach(b=>b.classList.toggle('sel',b.dataset.c===S.ac));
+ document.documentElement.style.setProperty('--ac',ACC());$('#dim').style.opacity=S.dim/100;$('#ivt').textContent=S.iv+' s';$('#iv').value=S.iv;$('#dm').value=S.dim;
+ $('#oanim').textContent='Rolling digits: '+(S.oa?'On':'Off');$('#oanim').classList.toggle('sel',!!S.oa);document.body.classList.toggle('noanim',!OA());document.body.classList.toggle('lite',!!S.lite);
+ $('#tinu').textContent=DU();tinSet();
+ $('#trn').textContent='Trips and total count while Car Display is on screen, with a GPS fix, above '+(S.u==='kmh'?'4 km/h':'2 mph')+'. They are saved on this device.';
+ document.body.classList.toggle('gb',!!S.gb&&!S.lite);
+ $('#gbtn').textContent='Frosted panels: '+(S.gb?'On':'Off');$('#gbtn').classList.toggle('sel',!!S.gb);
+ $('#trbtn').textContent='Smooth transitions: '+(S.tr?'On':'Off');$('#trbtn').classList.toggle('sel',!!S.tr);
+ $('#litebtn').textContent='Lite mode: '+(S.lite?'On':'Off');$('#litebtn').classList.toggle('sel',!!S.lite);$('#litenote').style.display=S.lite?'':'none';
+ A($('#fonts').children).forEach((b,i)=>b.classList.toggle('sel',i===S.f));
+ A($('#rolls').children).forEach((b,i)=>b.classList.toggle('sel',RS[i].id===S.ro));
+ themeVars();renderThemes();
+ updWallUI();setSlide();syncUI();drawDock();render()}
+[['Business card',[15]],['Clock',[0,1,2]],['Speedometer',[3,4,5]],['Clock + speedometer',[6,7,13,14]],['With photo wallpaper',[8,9,10,11]],['Other',[12]]].forEach(g=>{
+ const h=document.createElement('h3');h.className='sub';h.textContent=g[0];$('#designs').appendChild(h);
+ const r=document.createElement('div');r.className='row';
+ g[1].forEach(i=>{const b=document.createElement('button');b.textContent=NAMES[i];b.dataset.i=i;b.onclick=()=>{S.d=i;apply()};r.appendChild(b)});$('#designs').appendChild(r)});
+['#ffb020','#4de1c1','#5ab0ff','#3ecf8e','#ff5d5d','#f3f1ec'].forEach(c=>{const b=document.createElement('button');b.className='sw';b.style.background=c;b.dataset.c=c;b.setAttribute('aria-label','Colour '+c);b.onclick=()=>{S.ac=c;apply()};$('#cols').appendChild(b)});
+FONTS.forEach((F,i)=>{const b=document.createElement('button');b.textContent=F.n;b.style.fontFamily=F.fd;b.onclick=()=>{S.f=i;apply()};$('#fonts').appendChild(b)});
+$('#litebtn').onclick=()=>{S.lite=!S.lite;S.lp=1;apply();toast('Lite mode '+(S.lite?'on':'off'))};
+$('#gbtn').onclick=()=>{S.gb=!S.gb;apply()};$('#trbtn').onclick=()=>{S.tr=!S.tr;apply()};
+$('#prev').onclick=()=>{S.d--;apply()};$('#next').onclick=()=>{S.d++;apply()};$('#close').onclick=()=>openP(false);
+$('#ukmh').onclick=()=>{S.u='kmh';apply()};$('#umph').onclick=()=>{S.u='mph';apply()};
+$('#h24').onclick=()=>{S.h24=true;apply()};$('#h12').onclick=()=>{S.h24=false;apply()};
+$('#rst').onclick=()=>{topSpd=0};
+/* trip buttons: first tap asks, second tap within 3 seconds does it */
+function armBtn(id,fn){const b=$(id),txt=b.textContent;let t=0;
+ b.onclick=()=>{if(t){clearTimeout(t);t=0;b.textContent=txt;fn();return}
+  b.textContent='Tap again to confirm';t=setTimeout(()=>{t=0;b.textContent=txt},3000)}}
+armBtn('#rta',()=>{TR.a=0;trDirty=1;saveTrip(true)});
+armBtn('#rtb',()=>{TR.b=0;trDirty=1;saveTrip(true)});
+$('#oanim').onclick=()=>{S.oa=!S.oa;apply()};
+/* on-screen number pad: no keyboard app needed */
+const kp=$('#kp');let kb='';
+const kpDraw=()=>{$('#kpv').textContent=kb||'0'};
+function kpOpen(){kb='';kpDraw();$('#kpu').textContent=DU();kp.classList.add('open')}
+'789456123.0<'.split('').forEach(c=>{const b=document.createElement('button');b.textContent=c==='<'?'Del':c;
+ b.onclick=()=>{if(c==='<')kb=kb.slice(0,-1);else if(c==='.'){if(kb.indexOf('.')<0)kb=(kb||'0')+'.'}else if(kb.length<9&&!(kb==='0'))kb+=c;else if(kb==='0')kb=c;kpDraw()};$('#kpg').appendChild(b)});
+$('#kpx').onclick=()=>kp.classList.remove('open');
+$('#kpok').onclick=()=>{const v=parseFloat(kb);if(!(v>=0)||v>999999){$('#kpv').textContent='0 to 999999';kb='';return}
+ TR.t=v*DM();trDirty=1;saveTrip(true);kp.classList.remove('open');apply()};
+$('#tset').onclick=kpOpen;$('#tin').onclick=kpOpen;
+function tinSet(){$('#tin').value=(TR.t/DM()).toFixed(1)}
+window.tinSet=tinSet;
+[['off','None'],['photo','Still photo'],['video','Video'],['slides','Slideshow']].forEach(x=>{
+ if(!window.CarBridge&&(x[0]==='photo'||x[0]==='video'))return;   // these need the Android app
+ const b=document.createElement('button');b.textContent=x[1];b.dataset.m=x[0];b.onclick=()=>{S.wm=x[0];$('#wst').textContent='';apply()};$('#wmodes').appendChild(b)});
+$('#wd').oninput=e=>{S.wd=+e.target.value;apply()};$('#wb').oninput=e=>{S.wb=+e.target.value;apply()};
+if(window.CarBridge){$('#pickimg').onclick=()=>CarBridge.pickWallpaper('image');$('#pickvid').onclick=()=>CarBridge.pickWallpaper('video');
+ $('#rmimg').onclick=()=>CarBridge.clearWallpaper('image');$('#rmvid').onclick=()=>CarBridge.clearWallpaper('video')}
+$('#iv').oninput=e=>{S.iv=+e.target.value;apply()};$('#dm').oninput=e=>{S.dim=+e.target.value;apply()};
+$('#file').onchange=e=>{addPhotos(A(e.target.files));e.target.value=''};$('#clr').onclick=clearPhotos;
+$('#fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){}};
+/* ---------- launcher (Android bridge): apps drawer, dock ---------- */
+const CB=window.CarBridge,appsEl=$('#apps');
+let APPS=[],editFav=false;
+const ICON='https://appassets.androidplatform.net/appicon/';
+function loadApps(){APPS=[];if(CB){try{APPS=JSON.parse(CB.getApps())}catch(e){}}}
+function pic(p,n){const im=new Image();im.alt='';im.src=ICON+p;
+ im.onerror=()=>{const d=document.createElement('div');d.className='ph';d.textContent=(n||'?').charAt(0).toUpperCase();if(im.parentNode)im.parentNode.replaceChild(d,im)};return im}
+function drawApps(){const l=$('#applist');l.innerHTML='';
+ if(!APPS.length){l.textContent='No apps found';return}
+ APPS.forEach(x=>{const b=document.createElement('button');b.className='ap'+(S.fav.indexOf(x.p)>=0?' fav':'');
+  b.appendChild(pic(x.p,x.n));const sp2=document.createElement('span');sp2.textContent=x.n;b.appendChild(sp2);
+  b.onclick=()=>{if(editFav){toggleFav(x.p);b.classList.toggle('fav',S.fav.indexOf(x.p)>=0)}else{closeApps();openP(false);CB.launchApp(x.p)}};l.appendChild(b)})}
+function toggleFav(p){const i=S.fav.indexOf(p);if(i>=0)S.fav.splice(i,1);else if(S.fav.length>=8){toast('The dock is full (8 apps)');return}else S.fav.push(p);save();drawDock()}
+function syncApps(){$('#appst').textContent=editFav?'Tap apps to add or remove them from the dock':'All apps';$('#appsedit').textContent=editFav?'Done':'Edit dock';$('#appsedit').classList.toggle('sel',editFav);document.body.classList.toggle('edit',editFav)}
+function openApps(edit){if(!CB)return;loadApps();editFav=!!edit;syncApps();drawApps();appsEl.classList.add('open');appsEl.scrollTop=0;openP(false)}
+function closeApps(){appsEl.classList.remove('open');editFav=false;syncApps()}
+const DH=[64,84,104];
+const dockOn=()=>!!CB&&!!S.dk;
+function fit(){const on=dockOn(),H=window.innerHeight||600,k=on?Math.max(.5,(H-(DH[S.ds]||84)-(S.db||0))/H):1,f=$('#fit');
+ f.style.webkitTransform=f.style.transform=k<1?'scale('+k+')':'none'}
+function drawDock(){const d=$('#dock'),on=dockOn(),h=DH[S.ds]||84,r=document.documentElement.style;
+ d.className=(on?'on ':'')+(S.dt||'glass');document.body.classList.toggle('nodock',!on);
+ r.setProperty('--dh',on?h+'px':'0px');r.setProperty('--db',on?(S.db||0)+'px':'0px');r.setProperty('--di',(h-16)+'px');r.setProperty('--dk',on?(h+(S.db||0))+'px':'0px');
+ fit();
+ $('#hint').textContent=CB?(on?'Swipe up for apps · Menu button for settings':'Swipe up for apps · hold the screen or tap the button for settings'):'Hold the screen for settings';
+ if(!on)return;
+ const f=$('#dfav');f.innerHTML='';
+ S.fav.forEach(p=>{const a=APPS.filter(x=>x.p===p)[0];if(APPS.length&&!a)return;const b=document.createElement('button');b.className='dk';b.setAttribute('aria-label',a?a.n:p);
+  b.appendChild(pic(p,a&&a.n));b.onclick=()=>CB.launchApp(p);f.appendChild(b)})}
+addEventListener('resize',fit);
+function tryMenu(o){if(o&&S.lk&&DRIVING()){toast('Stop the car to change settings');return}openP(o);if(o){closeApps()}wake()}
+$('#dapps').onclick=()=>openApps(false);$('#dmenu').onclick=()=>tryMenu(!panel.classList.contains('open'));$('#mbtn').onclick=()=>tryMenu(!panel.classList.contains('open'));
+$('#dvm').onclick=()=>{if(CB.adjustVolume)CB.adjustVolume(-1)};$('#dvp').onclick=()=>{if(CB.adjustVolume)CB.adjustVolume(1)};
+$('#appsx').onclick=closeApps;$('#appsedit').onclick=()=>{editFav=!editFav;syncApps();drawApps()};
+if(CB){$('#allapps').onclick=()=>openApps(false);$('#favedit').onclick=()=>openApps(true);
+ $('#asettings').onclick=()=>CB.openAndroidSettings();$('#chome').onclick=()=>CB.chooseHomeApp();loadApps()}
+else document.body.classList.add('nobridge');
+/* Called by the Android side: Home button pressed / Back pressed */
+let sx=0,sy=0;   // swipe right inside the drawer closes it
+appsEl.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+appsEl.addEventListener('touchend',e=>{const t=e.changedTouches[0],dx=t.clientX-sx;if(dx>90&&dx>Math.abs(t.clientY-sy)*1.5)closeApps()},{passive:true});
+addEventListener(window.PointerEvent?'pointerdown':'touchstart',e=>{if(S.lite)return;const t=e.touches?e.touches[0]:e,r=document.createElement('div');r.className='rip';r.style.left=t.clientX+'px';r.style.top=t.clientY+'px';document.body.appendChild(r);setTimeout(()=>r.remove(),500)});
+window.cdHome=()=>{closeApps();kp.classList.remove('open');openP(false);wake()};
+window.cdBack=()=>{if(EDIT){exitEdit();return true}
+ if(kp.classList.contains('open')){kp.classList.remove('open');return true}
+ if(appsEl.classList.contains('open')){closeApps();return true}
+ if(panel.classList.contains('open')){openP(false);return true}return false};
+/* ---------- gestures: swipe up / left = apps, hold = menu, tap = menu only if you turn that on ---------- */
+let x0=null,y0=0,mx=0,my=0,lpT=0;
+const sv=$('#stage');
+const pxy=e=>{const t=(e.changedTouches&&e.changedTouches[0])||(e.touches&&e.touches[0])||e;return[t.clientX,t.clientY]};
+const onUI=e=>panel.contains(e.target)||appsEl.contains(e.target)||kp.contains(e.target)||$('#dock').contains(e.target)||$('#mbtn').contains(e.target);
+function pDown(e){if(EDIT||onUI(e))return;const p=pxy(e);x0=mx=p[0];y0=my=p[1];clearTimeout(lpT);
+ lpT=setTimeout(()=>{if(x0!==null&&Math.abs(mx-x0)<20&&Math.abs(my-y0)<20){x0=null;tryMenu(true)}},1000)}
+function pMove(e){if(x0===null)return;const p=pxy(e);mx=p[0];my=p[1]}
+function pUp(e){clearTimeout(lpT);if(x0===null)return;const p=pxy(e),dx=p[0]-x0,dy=p[1]-y0,ax=Math.abs(dx),ay=Math.abs(dy);x0=null;
+ if(dx<-60&&ax>ay&&p[0]-dx>innerWidth*.82){openApps(false)}
+ else if(ay>70&&ay>ax*1.5&&dy<0){openApps(false)}
+ else if(ax>70&&ax>ay*1.5){if(S.sw){S.d+=dx<0?1:-1;apply();const w=$('#view');w.classList.remove('inL','inR');void w.offsetWidth;w.classList.add(dx<0?'inL':'inR')}else if(dx<0)openApps(false)}
+ else if(ax<15&&ay<15){if(panel.classList.contains('open'))openP(false);else if(S.tm)tryMenu(true);wake()}}
+if(window.PointerEvent){addEventListener('pointerdown',pDown);addEventListener('pointermove',pMove);addEventListener('pointerup',pUp)}
+else if('ontouchstart' in window){addEventListener('touchstart',pDown);addEventListener('touchmove',pMove);addEventListener('touchend',pUp)}
+else{addEventListener('mousedown',pDown);addEventListener('mousemove',pMove);addEventListener('mouseup',pUp)}
+/* ---------- volume knob animation (called by the Android side whenever the stereo volume changes) ---------- */
+const VT=30,NS='http://www.w3.org/2000/svg',VTL=[];
+(function(){const g=document.getElementById('vts');for(let i=0;i<VT;i++){const l=document.createElementNS(NS,'line');l.setAttribute('class','vt');l.setAttribute('x1','100');l.setAttribute('y1','10');l.setAttribute('x2','100');l.setAttribute('y2','24');l.setAttribute('transform','rotate('+(-135+270*i/(VT-1))+' 100 100)');g.appendChild(l);VTL.push(l)}})();
+let volT=0;
+function showVol(v,max,force){if(!S.vo&&!force)return;max=max>0?max:15;const f=Math.max(0,Math.min(1,v/max)),on=Math.round(f*VT),vol=$('#vol'),n=$('#vn');
+ for(let i=0;i<VT;i++)VTL[i].setAttribute('class','vt'+(i<on?' on':''));
+ const k=document.getElementById('vk');k.style.webkitTransform=k.style.transform='rotate('+(-135+270*f)+'deg)';
+ n.textContent=v;$('#vl').textContent=v<=0?'MUTE':'VOLUME';
+ n.classList.remove('bump');void n.offsetWidth;n.classList.add('bump');
+ vol.className=(S.vp==='c'?'c':S.vp==='r'?'r':'')+' show';clearTimeout(volT);volT=setTimeout(()=>{vol.classList.remove('show')},1800)}
+window.cdVolume=(v,max)=>showVol(v,max,false);
+$('#vtest').onclick=()=>{let i=0;const seq=[8,9,10,11,12,13,14,15,16,15,14];(function go(){if(i>=seq.length)return;showVol(seq[i++],30,true);setTimeout(go,260)})()};
+/* ---------- settings widgets ---------- */
+const TABS=[['lay','Layout'],['ish','Ishan card'],['spd','Speedometer'],['clk','Clock'],['sty','Style'],['wal','Wallpaper'],['thm','Themes'],['dck','Dock and apps'],['trp','Trips'],['per','Performance']],SYNC=[];
+function setTab(k){S.tb=k;A(document.querySelectorAll('.card[data-t]')).forEach(c=>c.classList.toggle('on',c.getAttribute('data-t')===k));A($('#tabs').children).forEach(b=>b.classList.toggle('sel',b.dataset.t===k));panel.scrollTop=0;save()}
+TABS.forEach(t=>{const b=document.createElement('button');b.textContent=t[1];b.dataset.t=t[0];b.onclick=()=>setTab(t[0]);$('#tabs').appendChild(b)});
+function tog(id,label,key){const b=$(id);b.onclick=()=>{S[key]=!S[key];apply()};SYNC.push(()=>{b.textContent=label+': '+(S[key]?'On':'Off');b.classList.toggle('sel',!!S[key])})}
+function seg(id,items,key,after){const el=$(id);items.forEach(it=>{const b=document.createElement('button');b.textContent=it[1];b.onclick=()=>{S[key]=it[0];if(after)after(it[0]);apply()};el.appendChild(b)});
+ SYNC.push(()=>{A(el.children).forEach((b,i)=>b.classList.toggle('sel',items[i][0]===S[key]))})}
+function stp(id,key,min,max,step,fmt){const el=$(id),m=document.createElement('button'),v=document.createElement('b'),p=document.createElement('button');m.textContent='−';p.textContent='+';
+ m.onclick=()=>{S[key]=Math.max(min,S[key]-step);apply()};p.onclick=()=>{S[key]=Math.min(max,S[key]+step);apply()};el.appendChild(m);el.appendChild(v);el.appendChild(p);SYNC.push(()=>{v.textContent=fmt(S[key])})}
+tog('#tapbtn','Tap screen opens menu','tm');tog('#swbtn','Swipe left/right changes layout','sw');tog('#lkbtn','Lock menu while driving','lk');tog('#sdbtn','Show date','sd');
+tog('#dkbtn','Dock','dk');tog('#vlbtn','Volume animation','vo');
+seg('#dks',[[0,'Small'],[1,'Medium'],[2,'Large']],'ds');seg('#dkt',[['glass','Glass'],['solid','Solid'],['clear','Clear']],'dt');
+seg('#vps',[['l','Left'],['c','Centre'],['r','Right']],'vp');
+seg('#bars',[['hide','Hide bars'],['behind','Draw behind (see-through)'],['normal','Normal bars']],'bars',v=>{if(CB&&CB.setBars)CB.setBars(v)});
+stp('#osr','os',0,200,5,v=>v?v+' '+UN():'Off');stp('#dkb','db',0,200,10,v=>v+' px');
+(function(){const el=$('#gmr');for(let i=0;i<4;i++){const b=document.createElement('button');b.onclick=()=>{S.gm=i;apply()};el.appendChild(b)}
+ SYNC.push(()=>{A(el.children).forEach((b,i)=>{b.textContent=GMS[S.u][i];b.classList.toggle('sel',i===S.gm)})})})();
+window.cdStrip=t=>{$('#sst').textContent=t||''};
+/* ---------- Ishan card: panel controls and edit toolbar ---------- */
+function txVals(){A(document.querySelectorAll('#itx input')).forEach(i=>{if(document.activeElement!==i)i.value=tx(i.id.slice(3))})}
+function txRows(){const L=$('#itx');L.textContent='';
+ [['company','Company name'],['tag','Tagline'],['name','Owner name'],['title','Title'],['phone','Contacts'],['addr','Address']].concat((S.cx||[]).filter(d=>d.t==='txt').map(d=>[d.id,d.n])).forEach(x=>{
+  const r=document.createElement('div');r.className='row wsl';const l=document.createElement('span');l.textContent=x[1];l.style.minWidth='9em';
+  const i=document.createElement('input');i.type='text';i.id='tx-'+x[0];i.className='tin';i.oninput=()=>setTx(x[0],i.value);
+  r.appendChild(l);r.appendChild(i);
+  if(isCx(x[0])){const b=document.createElement('button');b.textContent='Remove';b.onclick=()=>delItem(x[0]);r.appendChild(b)}
+  L.appendChild(r)});txVals()}
+txRows();
+SPDS.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s.n;b.onclick=()=>{S.sm=i;apply()};$('#smst').appendChild(b)});
+[0,1,2].forEach(i=>{const b=document.createElement('button');b.onclick=()=>{S.sx=i;apply()};$('#smx').appendChild(b)});
+['#4fd0ff','#ffffff','#3ecf8e','#5a8bff','#c084fc','#ff5d5d'].forEach(c=>{const b=document.createElement('button');b.className='sw';b.style.background=c;b.dataset.c=c;b.setAttribute('aria-label','Glow colour '+c);b.onclick=()=>{S.cy=c;apply()};$('#cys').appendChild(b)});
+function fontBtns(){const a=$('#fall'),s=$('#efs');a.textContent='';s.textContent='';
+ IFONTS.forEach((f,i)=>{const b=document.createElement('button');b.className='fb';b.textContent=f[0];b.style.fontFamily=fstack(i);
+  b.onclick=()=>{ALL().forEach(d=>{if(d.t!=='img'&&d.t!=='pic')setLay(d.id,{f:i})});apply();setTimeout(refit,250)};a.appendChild(b);
+  const o=document.createElement('option');o.value=i;o.textContent=f[0];s.appendChild(o)})}
+fontBtns();
+function ishSync(){
+ txVals();
+ A($('#smst').children).forEach((b,i)=>b.classList.toggle('sel',i===S.sm));
+ const mx=S.u==='kmh'?[120,180,240]:[80,120,160];A($('#smx').children).forEach((b,i)=>{b.textContent=mx[i]+' '+UN();b.classList.toggle('sel',i===(S.sx||0))});
+ $('#cal').value=S.cal||0;$('#calt').textContent=((S.cal||0)>0?'+':'')+(S.cal||0)+'%';
+ A($('#cys').children).forEach(b=>b.classList.toggle('sel',b.dataset.c===S.cy));
+ const rs=document.documentElement.style;rs.setProperty('--cy',S.cy);rs.setProperty('--o2',S.c2||'#ff9a1f');rs.setProperty('--b1',S.b1||'#0f2339');rs.setProperty('--b2',S.b2||'#08101c');rs.setProperty('--b3',shade(S.b2||'#08101c',.5));
+ const hx=/^#[0-9a-f]{6}$/i;if(hx.test(S.cy))$('#cyc').value=S.cy;if(hx.test(S.c2||''))$('#o2c').value=S.c2;if(hx.test(S.b1||''))$('#b1c').value=S.b1;if(hx.test(S.b2||''))$('#b2c').value=S.b2;
+ A($('#o2s').children).forEach(b=>b.classList.toggle('sel',b.dataset.c===S.c2));
+ A($('#bgs').children).forEach(b=>b.classList.toggle('sel',b.dataset.c===S.b1+S.b2));
+ A($('#cstl').children).forEach((b,i)=>b.classList.toggle('sel',i===(S.cs||0)));
+ if(EDIT&&SEL)selectEl(SEL)}
+$('#cal').oninput=e=>{S.cal=+e.target.value;save();syncUI()};
+$('#iedit').onclick=enterEdit;
+$('#irl').onclick=()=>{S.ly={};apply()};
+$('#irt').onclick=()=>{Object.keys(ISH_TX).forEach(k=>{if(S.tx)delete S.tx[k]});save();apply();buildCard();mount()};
+$('#ishow').onclick=()=>{S.d=ISH;apply()};
+$('#esm').onclick=()=>chS(1/1.08);$('#esp').onclick=()=>chS(1.08);
+$('#efm').onclick=()=>chF(-1);$('#efx').onclick=()=>chF(1);
+$('#ewm').onclick=()=>chW(-1);$('#ewx').onclick=()=>chW(1);
+$('#ehd').onclick=()=>{if(!SEL)return;setLay(SEL,{v:lay(SEL).v===0?1:0});place(document.getElementById('e-'+SEL),SEL);selectEl(SEL)};
+$('#eri').onclick=()=>{if(!SEL||!S.ly)return;delete S.ly[SEL];save();buildCard();mount();selectEl(SEL)};
+$('#epos').onclick=()=>document.body.classList.toggle('etbbot');
+$('#edn').onclick=exitEdit;
+$('#etx').oninput=e=>{if(SEL)setTx(SEL,e.target.value)};
+const shade=(c,k)=>{const m=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c||'');if(!m)return'#000000';return'#'+[1,2,3].map(i=>('0'+Math.round(parseInt(m[i],16)*k).toString(16)).slice(-2)).join('')};
+['#ff9a1f','#ffd24a','#ff5d5d','#3ecf8e','#4fd0ff','#c084fc'].forEach(c=>{const b=document.createElement('button');b.className='sw';b.style.background=c;b.dataset.c=c;b.setAttribute('aria-label','Second colour '+c);b.onclick=()=>{S.c2=c;apply()};$('#o2s').appendChild(b)});
+[['Navy','#0f2339','#08101c'],['Black','#1a1d22','#07080a'],['Wine','#3a0f1c','#12060a'],['Forest','#0f2e22','#06120d'],['Purple','#27113f','#0c0616'],['Steel','#26303a','#0d1114']].forEach(x=>{const b=document.createElement('button');b.textContent=x[0];b.dataset.c=x[1]+x[2];b.onclick=()=>{S.b1=x[1];S.b2=x[2];apply()};$('#bgs').appendChild(b)});
+CKS.forEach((c,i)=>{const b=document.createElement('button');b.textContent=c.n;b.onclick=()=>{S.cs=i;apply()};$('#cstl').appendChild(b)});
+$('#cyc').oninput=e=>{S.cy=e.target.value;apply()};$('#o2c').oninput=e=>{S.c2=e.target.value;apply()};
+$('#b1c').oninput=e=>{S.b1=e.target.value;apply()};$('#b2c').oninput=e=>{S.b2=e.target.value;apply()};
+$('#ind').onclick=()=>{S.nd=!S.nd;apply();buildCard();mount()};
+/* colour of one item */
+['#ffffff','#4fd0ff','#ffb020','#ff5d5d','#3ecf8e','#c084fc','#ff9a1f','#9aa4ae'].forEach(c=>{const b=document.createElement('button');b.className='sw';b.style.background=c;b.setAttribute('aria-label','Colour '+c);b.onclick=()=>itemCol(c);$('#ecs').appendChild(b)});
+function itemCol(c){if(!SEL)return;setLay(SEL,{c:c});place(document.getElementById('e-'+SEL),SEL);if(!c||document.activeElement!==$('#ecc'))selectEl(SEL)}
+$('#eca').onclick=()=>itemCol('');$('#ecc').oninput=e=>itemCol(e.target.value);
+$('#esz').oninput=e=>{if(!SEL)return;setLay(SEL,{s:+e.target.value});place(document.getElementById('e-'+SEL),SEL)};
+$('#efs').onchange=e=>{if(!SEL)return;setLay(SEL,{f:+e.target.value});place(document.getElementById('e-'+SEL),SEL);setTimeout(refit,250)};
+$('#erc').onclick=()=>{if(!SEL)return;setLay(SEL,{r:((lay(SEL).r|0)+1)%3});place(document.getElementById('e-'+SEL),SEL);selectEl(SEL)};
+/* add / remove items */
+const newId=()=>'c'+(S.cn=(S.cn||0)+1);
+function addText(){if(!EDIT)enterEdit();const id=newId();S.cx.push({id:id,n:'Text '+S.cn,t:'txt',x:50,y:50,s:1,f:0});if(!S.tx)S.tx={};S.tx[id]='New text';save();buildCard();mount();txRows();selectEl(id)}
+function delItem(id){if(!isCx(id))return;S.cx=S.cx.filter(d=>d.id!==id);if(S.ly)delete S.ly[id];if(S.tx)delete S.tx[id];try{localStorage.removeItem('cdp_'+id)}catch(e){}save();if(SEL===id)SEL=null;buildCard();mount();txRows();selectEl(SEL)}
+const fitImg=(f,al)=>readBuf(f).then(b=>imgData(b,f.type||'image/png',700,al)).then(u=>u&&u.length>900000?readBuf(f).then(b=>imgData(b,f.type||'image/png',420,al)):u);
+const onPic=mode=>e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const al=/png|webp|gif/i.test(f.type||'');
+ fitImg(f,al).then(u=>{if(!u){toast('Could not read that picture');return}
+  if(mode==='logo'){if(!picPut('logo',u)){toast('Not enough storage for this picture');return}if(S.d!==ISH){S.d=ISH;apply()}else{buildCard();mount()}toast('Logo changed');return}
+  if(!EDIT)enterEdit();const id=newId();if(!picPut(id,u)){S.cn--;toast('Not enough storage for this picture');return}
+  S.cx.push({id:id,n:'Photo '+S.cn,t:'pic',x:50,y:50,s:1});save();buildCard();mount();selectEl(id)},()=>toast('Could not read that picture'))};
+$('#ipa').onchange=onPic('add');$('#ipb').onchange=onPic('add');$('#ipl').onchange=onPic('logo');
+$('#irlg').onclick=()=>{try{localStorage.removeItem('cdp_logo')}catch(e){}buildCard();mount();toast('Original logo restored')};
+$('#iatx').onclick=addText;$('#eat').onclick=addText;$('#edl').onclick=()=>delItem(SEL);
+let icT=0;$('#icl').onclick=()=>{const b=$('#icl');if(!icT){b.textContent='Tap again to remove all';icT=setTimeout(()=>{icT=0;b.textContent='Remove added items'},3000);return}
+ clearTimeout(icT);icT=0;b.textContent='Remove added items';(S.cx||[]).slice().forEach(d=>{try{localStorage.removeItem('cdp_'+d.id)}catch(e){}if(S.ly)delete S.ly[d.id];if(S.tx)delete S.tx[d.id]});S.cx=[];SEL=null;save();buildCard();mount();txRows();if(EDIT)selectEl(null)};
+/* import a font file */
+$('#ifn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const m=$('#ifm'),l=st.get('cdf',[]);
+ if(l.length>=4){m.textContent='Limit reached (4 fonts). Remove imported fonts first.';return}
+ if(f.size>1572864){m.textContent='That font file is bigger than 1.5 MB.';return}
+ m.textContent='Reading font...';
+ readBuf(f).then(buf=>(window.FontFace?new FontFace('cftest',buf).load():Promise.resolve()).then(()=>buf))
+  .then(buf=>new Promise((ok,bad)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=bad;r.readAsDataURL(new Blob([buf]))}))
+  .then(d=>{const n=f.name.replace(/\.[^.]+$/,'').slice(0,24);l.push({n:n,d:d});try{localStorage.setItem('cdf',JSON.stringify(l))}catch(x){throw 'storage'}
+   loadCF();fontBtns();m.textContent='Added font: '+n+'. Pick it in any font list.';setTimeout(refit,300)})
+  .then(null,()=>{m.textContent='Could not use that file (not a valid font, or not enough storage).'})};
+$('#ifr').onclick=()=>{try{localStorage.removeItem('cdf')}catch(e){}loadCF();fontBtns();apply();$('#ifm').textContent='Imported fonts removed.'};
+SYNC.push(ishSync);
+if(CB&&CB.stripHide){$('#shide').onclick=()=>{$('#sst').textContent='Trying...';CB.stripHide()};$('#srest').onclick=()=>{$('#sst').textContent='Trying...';CB.stripRestore()}}
+function syncUI(){SYNC.forEach(f=>f());setTab(S.tb==='dck'&&!CB?'lay':(S.tb||'lay'));syncApps()}
+/* ---------- keep awake ---------- */
+let lock;function wake(){
+ if(!navigator.wakeLock){$('#wk').textContent=window.CarBridge?'Screen stays on':'Keep-awake not supported here';return}   // the Android side already keeps the screen on
+ try{if(document.visibilityState==='visible'&&(!lock||lock.released))navigator.wakeLock.request('screen').then(l=>{lock=l;$('#wk').textContent='Screen stays on'},()=>{$('#wk').textContent='Keep-awake blocked: set stereo screen timeout to Never'})}
+ catch(e){$('#wk').textContent='Keep-awake blocked: set stereo screen timeout to Never'}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveTrip(true);wake()});
+/* ---------- burn-in shift ---------- */
+setInterval(()=>{const r=()=>Math.round((Math.random()-.5)*16);sv.style.transform=`translate(${r()}px,${r()}px)`},60000);
+setTimeout(()=>{$('#hint').style.opacity=0},7000);
+function probe(){if(S.lp||S.lite||document.visibilityState!=='visible'||!window.requestAnimationFrame)return;let n=0,t0=0;
+ function f(t){if(document.visibilityState!=='visible')return;if(!t0)t0=t;n++;
+  if(t-t0<4000){requestAnimationFrame(f);return}
+  S.lp=1;if(n*1000/(t-t0)<15){S.lite=true;toast('Slow display detected: Lite mode is on (Settings > Look)',5000)}apply()}
+ requestAnimationFrame(f)}
+setTimeout(probe,8000);
+if(CB&&CB.getBars){try{S.bars=CB.getBars()}catch(e){}}
+if(!S.v2){S.v2=1;S.gb=false;S.wb=0}
+apply();refreshWall();loadPhotos();startGPS();wake();
+if(SAFE)toast('Safe mode after a crash: Lite mode on, wallpaper off',6000);
+</script>
+</body>
+</html>
