@@ -47,6 +47,10 @@ button.wide{position:relative;overflow:hidden;background:linear-gradient(90deg,#
 <details id="pub"><summary>Publish update</summary><select id="upId"></select><input type="file" id="upFile" accept=".html,text/html"><textarea id="upText" placeholder="...or paste index.html here"></textarea><input id="upNote" placeholder="Update note (optional)"><button class="wide" onclick="publish()">Publish update</button></details>
 <details id="annBox"><summary>Announcement popup</summary><select id="aTo" onchange="fillAnn()"></select><small id="aNow"></small><input id="aT" placeholder="Title"><textarea id="aX" placeholder="Message"></textarea><input type="file" id="aI" accept="image/*"><button class="wide" onclick="announce(false)">Send or save changes</button><button class="g" onclick="delAnn()">Delete announcement</button></details>
 <details><summary>Support button</summary><input id="wa" type="tel" placeholder="WhatsApp number with country code, e.g. 9198..."><button class="wide" onclick="support()">Save or change number</button><button class="g" onclick="delNum()">Remove number</button></details>
+<details ontoggle="if(this.open)loadStereos()"><summary>Car stereo update</summary>
+<input id="stName" placeholder="New stereo client (friend's name)"><button class="wide" onclick="addStereo()">Add stereo client</button>
+<small>Send to</small><select id="stTo" onchange="showStereo()"></select><small id="carNow"></small>
+<input type="file" id="carFile" accept=".html,text/html"><button class="wide" onclick="carUpdate()">Send update to stereo</button><button class="r" onclick="removeStereo()">Remove this client</button></details>
 <h2>Clients</h2><input id="q" type="search" placeholder="Search clients" oninput="render()"><div id="list"></div>
 <div class="sheet" id="pv" hidden><div class="row"><div><b id="pvT"></b><small>Test copy, without the client's saved data</small></div><button onclick="closePv()">Close</button></div><iframe id="pvF" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"></iframe></div>
 <div id="modal"><div id="box"><b id="mT"></b><input id="mI"><button id="mOk">OK</button><button class="g" id="mNo">Cancel</button></div></div>
@@ -247,6 +251,59 @@ function render(){
    <div class="row"><span class="av">${esc(c.name.charAt(0).toUpperCase())}</span><div><b>${esc(c.name)}</b><small>Version ${c.version}, ${c.updatedAt?new Date(c.updatedAt).toLocaleString():'never published'}</small></div><span class="tag ${c.active?'':'off'}">${c.active?'Active':'Paused'}</span></div>
    ${c.notes?`<p><small>📝 ${esc(c.notes)}</small></p>`:''}${c.message?`<p><small>💬 ${esc(c.message)}</small></p>`:''}
    <div style="margin-top:10px"><button onclick="pick('${c.id}')">Update</button><button class="g" onclick="showLog('${c.id}')">History</button><button onclick="preview('${c.id}')">👁 Preview</button><button onclick="dlLatest('${c.id}')">⬇ Latest index.html</button><button class="g" onclick="dlLoader('${c.id}')">⬇ Loader</button><button class="g" onclick="rename('${c.id}')">Rename</button><button class="g" onclick="setMsg('${c.id}')">Banner</button><button class="g" onclick="toggle('${c.id}')">${c.active?'Pause':'Resume'}</button><button class="r" onclick="removeClient('${c.id}')">Remove</button></div></div>`).join('')||'<small>No clients to show.</small>';
+}
+// Car Display stereos: "" is your own (car/), friends use car/<code>/
+let stereos=[];
+const stDir=id=>id?`car/${id}/`:'car/';
+async function loadStereos(){
+  if(!cfg.token)return toast('Save GitHub settings first');
+  try{const f=await gh('car/stereos.json');stereos=f?JSON.parse(dec(f.content)):[];drawStereos()}catch(e){toast(e.message)}
+}
+function drawStereos(){
+  const v=$('stTo').value;
+  $('stTo').innerHTML='<option value="">My stereo</option>'+stereos.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')+'<option value="*">All stereos</option>';
+  $('stTo').value=v==='*'||stereos.some(x=>x.id===v)?v:'';showStereo();
+}
+function showStereo(){
+  const v=$('stTo').value;
+  $('carNow').textContent=v&&v!=='*'?'Build code for this client: '+v:'';
+}
+async function mustPut(path,text,msg){if(!await putFile(path,text,msg))throw new Error('Check repo name and token')}
+const saveStereos=()=>mustPut('car/stereos.json',JSON.stringify(stereos,null,2),'Stereo clients');
+async function addStereo(){
+  const name=$('stName').value.trim(),id=slug(name);
+  if(!id)return toast('Enter a name in English letters');
+  try{
+    await loadStereos();
+    if(stereos.some(x=>x.id===id))return toast('Already exists');
+    stereos.push({id,name});await saveStereos();
+    $('stName').value='';drawStereos();$('stTo').value=id;showStereo();toast('Stereo client added');
+  }catch(e){toast('Error: '+e.message)}
+}
+async function removeStereo(){
+  const id=$('stTo').value;if(!id||id==='*')return toast('Pick one client');
+  if(!await ask('Remove '+id+'? Their stereo will get no more updates.'))return;
+  const old=stereos;stereos=stereos.filter(x=>x.id!==id);
+  try{await saveStereos();drawStereos();toast('Removed')}catch(e){stereos=old;toast(e.message)}
+}
+async function carUpdate(){
+  const f=$('carFile').files[0],to=$('stTo').value;
+  if(!cfg.token)return toast('Save GitHub settings first');
+  if(!f)return toast('Choose the car index.html');
+  try{
+    const html=await f.text();
+    if(!html.includes('cdHome'))return toast('This is not the Car Display index.html');
+    if(to==='*'&&!await ask('Send this update to ALL stereos?'))return;
+    toast('Sending...');
+    for(const id of to==='*'?['',...stereos.map(x=>x.id)]:[to]){
+      const dir=stDir(id),old=await gh(dir+'update.json');
+      const j=old?JSON.parse(dec(old.content)):{version:0,files:[]};
+      j.version++;if(!j.files.includes('index.html'))j.files.push('index.html');
+      await mustPut(dir+'index.html',html,'Car screen '+(id||'mine'));
+      await mustPut(dir+'update.json',JSON.stringify(j),'Car update '+(id||'mine'));
+    }
+    $('carFile').value='';toast('Update sent ✔ (live in about 10 min)');
+  }catch(e){toast('Error: '+e.message)}
 }
 if(!cfg.token)$('setup').open=true;
 if(cfg.token)loadClients().catch(e=>toast(e.message));
