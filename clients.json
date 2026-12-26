@@ -16,14 +16,5 @@
     "active": true,
     "message": "",
     "notes": ""
-  },
-  {
-    "id": "clip-downloader",
-    "name": "Clip-Downloader",
-    "version": 0,
-    "updatedAt": null,
-    "active": true,
-    "message": "",
-    "notes": ""
   }
 ]
