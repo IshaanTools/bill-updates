@@ -46,7 +46,8 @@ Start <b id="st">0:00</b><input type="range" id="s" max="0" value="0" oninput="s
 End <b id="et">0:00</b><input type="range" id="e" max="0" value="0" oninput="slide('e')">
 <button onclick="nudge('e',-1)">-1s</button><button onclick="nudge('e',1)">+1s</button><button onclick="mark('e')">📍 Now</button>
 <button class="main" onclick="play(+$('s').value,+$('e').value)">▶ Play clip</button></div>
-<div class="card"><label><input type="checkbox" id="exact"> Exact cut (slower)</label><button class="main" id="go" onclick="go()">⬇ Download Best Quality</button>
+<div class="card"><select id="q"><option value="720">720p (sabse smooth)</option><option value="1080" selected>1080p (recommended)</option><option value="2160">Max / 4K (lag ho sakta hai)</option></select><br><br>
+<label><input type="checkbox" id="exact"> Exact cut (slower)</label><button class="main" id="go" onclick="go()">⬇ Download</button>
 <progress id="bar" max="100" value="0"></progress><div id="msg"></div></div>
 <p style="text-align:center;opacity:.6">Made By CoreXIshaan</p>
 <script src="https://www.youtube.com/iframe_api"></script>
@@ -101,6 +102,7 @@ function go(){
   var c=mode=='auto'?rows().filter(function(r){return r.classList.contains('on')}).map(function(r){return r.dataset.c.split(',').map(Number)}):[[+$('s').value,+$('e').value]];
   if(!id||!c.length||c[0][1]<=c[0][0]){status('Pick a clip first 👆',0,true);return}
   $('go').disabled=true;if(player&&player.pauseVideo)player.pauseVideo();$('face').textContent='🚀';
+  if(Android.setQuality)Android.setQuality(+$('q').value);
   Android.download(id,JSON.stringify(c),$('exact').checked)
 }
 function status(t,p,done){
@@ -117,4 +119,6 @@ var seen=new IntersectionObserver(function(l){l.forEach(function(x){if(x.isInter
 for(var k=0;k<14;k++){var o=document.createElement('i'),z=6+Math.random()*16;o.className='orb';o.style.cssText='width:'+z+'px;height:'+z+'px;left:'+Math.random()*96+'vw;background:hsla('+Math.random()*360+',90%,65%,.45);animation-duration:'+(7+Math.random()*9)+'s;animation-delay:-'+Math.random()*9+'s';document.body.appendChild(o)}
 // ripple where you tap
 document.addEventListener('pointerdown',function(e){var r=document.createElement('i');r.className='ring';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';document.body.appendChild(r);setTimeout(function(){r.remove()},600)});
+try{$('q').value=localStorage.q||1080}catch(e){}
+$('q').onchange=function(){try{localStorage.q=this.value}catch(e){}};
 </script></body></html>
