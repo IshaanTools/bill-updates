@@ -1,0 +1,120 @@
+<!DOCTYPE html><html data-app="cdlClip"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}:root{--a:#ff3d5a;--b:#8b5cf6}
+body{margin:0;padding:16px;color:#fff;font-family:sans-serif;min-height:100vh;background:linear-gradient(-45deg,#0b0d14,#1b1030,#0b1a2b,#200d1c);background-size:400% 400%;animation:bg 14s ease infinite}
+@keyframes bg{50%{background-position:100% 50%}}@keyframes in{from{opacity:0;transform:translateY(24px) scale(.95)}}
+@keyframes hop{50%{transform:translateY(-8px) rotate(12deg)}}@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+h2{margin:4px 0 14px}#face{display:inline-block;animation:hop 1.2s infinite}
+.card{background:#ffffff10;border:1px solid #ffffff20;border-radius:18px;padding:14px;margin-bottom:12px;animation:in .5s both}
+input[type=text],select{width:100%;padding:12px;border-radius:12px;border:0;background:#262a33;color:#fff;font-size:15px}
+input[type=range]{width:100%;accent-color:var(--a);height:32px}
+button{border:0;border-radius:12px;padding:11px;margin:3px;background:#ffffff1c;color:#fff;transition:transform .15s}button:active{transform:scale(.9)}
+.main{width:100%;margin:8px 0 0;background:linear-gradient(90deg,var(--a),var(--b));font-weight:bold;font-size:17px}button:disabled{opacity:.5}
+.video{aspect-ratio:16/9;background:#000;border-radius:18px;overflow:hidden;margin-bottom:12px;box-shadow:0 0 28px #8b5cf688}iframe{width:100%;height:100%;border:0}
+.clip{display:flex;align-items:center;gap:8px;padding:8px;margin-top:8px;border-radius:14px;background:#ffffff10;border:2px solid transparent;animation:in .4s both}
+.clip.on{border-color:var(--a);background:#ff3d5a26}.clip img{width:80px;border-radius:8px}.clip div{flex:1}
+progress{width:100%;accent-color:var(--a)}.bit{position:fixed;top:-20px;font-size:22px;pointer-events:none;animation:fall 2.4s ease-in forwards}
+/* extra motion */
+h2{background:linear-gradient(90deg,#ff3d5a,#8b5cf6,#22d3ee,#ff3d5a);background-size:200% 0;-webkit-background-clip:text;color:transparent;animation:shine 3s linear infinite}
+#face{color:initial;-webkit-text-fill-color:initial}
+@keyframes shine{to{background-position:200% 0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes up{to{transform:translateY(-110vh);opacity:0}}
+@keyframes ring{to{transform:scale(14);opacity:0}}
+@keyframes side{from{opacity:0;transform:translateX(60px) rotate(3deg)}}
+@keyframes pop{50%{transform:scale(1.06)}}
+.main{background:linear-gradient(90deg,#ff3d5a,#8b5cf6,#22d3ee,#ff3d5a);background-size:200% 0;animation:shine 2.5s linear infinite}
+.card{opacity:0;transform:translateY(40px) scale(.94);transition:opacity .5s,transform .5s cubic-bezier(.2,.9,.3,1.4);animation:none}
+.card.seen{opacity:1;transform:none}
+.video{position:relative;padding:3px;background:none}.video:before{content:"";position:absolute;inset:-60%;background:conic-gradient(#ff3d5a,#8b5cf6,#22d3ee,#ff3d5a);animation:spin 4s linear infinite}
+.video>*{position:relative;border-radius:15px;background:#000}
+.clip{animation:side .5s cubic-bezier(.2,.9,.3,1.3) both}.clip.on{animation:pop .35s}
+#auto:not([hidden]),#manual:not([hidden]){animation:side .4s}
+.orb{position:fixed;bottom:-30px;border-radius:50%;pointer-events:none;z-index:-1;animation:up linear infinite}
+.ring{position:fixed;width:14px;height:14px;margin:-7px;border-radius:50%;border:2px solid #fff;pointer-events:none;animation:ring .6s ease-out forwards}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<h2><span id="face">🎮</span> Clip Downloader</h2>
+<div class="card"><input type="text" id="url" placeholder="Paste YouTube link" oninput="load()"><button class="main" onclick="$('url').value=Android.paste();load()">📋 Paste &amp; Go</button></div>
+<div class="video"><div id="player"></div></div>
+<div class="card"><button onclick="setMode('auto')" id="ba">⚡ Auto</button><button onclick="setMode('manual')" id="bm">✂ Manual</button>
+<select id="size" onchange="keep();auto()"><option value="15">15 sec clips</option><option value="30" selected>30 sec clips</option><option value="60">60 sec clips</option></select></div>
+<div class="card" id="auto"><b id="kind">Paste a link to see clips</b><br><button onclick="all_()">✅ Select all</button><button onclick="surprise()">🎲 Surprise me</button><div id="list"></div></div>
+<div class="card" id="manual">
+Start <b id="st">0:00</b><input type="range" id="s" max="0" value="0" oninput="slide('s')">
+<button onclick="nudge('s',-1)">-1s</button><button onclick="nudge('s',1)">+1s</button><button onclick="mark('s')">📍 Now</button><br><br>
+End <b id="et">0:00</b><input type="range" id="e" max="0" value="0" oninput="slide('e')">
+<button onclick="nudge('e',-1)">-1s</button><button onclick="nudge('e',1)">+1s</button><button onclick="mark('e')">📍 Now</button>
+<button class="main" onclick="play(+$('s').value,+$('e').value)">▶ Play clip</button></div>
+<div class="card"><label><input type="checkbox" id="exact"> Exact cut (slower)</label><button class="main" id="go" onclick="go()">⬇ Download Best Quality</button>
+<progress id="bar" max="100" value="0"></progress><div id="msg"></div></div>
+<p style="text-align:center;opacity:.6">Made By CoreXIshaan</p>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+var player,id,poll,stop,mode='auto',real={},$=function(x){return document.getElementById(x)};
+function fmt(t){var m=Math.floor(t/60),x=t%60;return m+':'+(x<10?'0':'')+x}
+function keep(){try{localStorage.mode=mode;localStorage.size=$('size').value}catch(e){}}
+function setMode(m){mode=m;$('auto').hidden=m!='auto';$('manual').hidden=m!='manual';$('ba').style.background=m=='auto'?'var(--a)':'';$('bm').style.background=m=='manual'?'var(--a)':'';keep()}
+function load(){
+  var m=$('url').value.match(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/);
+  if(!m||m[1]===id)return;
+  if(!window.YT||!YT.Player){setTimeout(load,300);return}
+  id=m[1];clearInterval(poll);$('s').max=$('e').max=0;show();$('list').innerHTML='';$('kind').textContent='⚡ Loading clips...';
+  if(player)player.cueVideoById(id);else player=new YT.Player('player',{videoId:id,playerVars:{playsinline:1,rel:0}});
+  Android.moments(id);
+  poll=setInterval(function(){
+    if(!player.getVideoData||player.getVideoData().video_id!==id)return;
+    var d=Math.floor(player.getDuration());if(!d)return;
+    clearInterval(poll);$('s').max=$('e').max=d;$('e').value=Math.min(d,30);$('s').value=0;show();auto()},200)
+}
+/* most replayed parts when known, evenly spread parts until then */
+function auto(){
+  if(!id)return;
+  var n=+$('size').value,info=real[id]||{},d=Math.floor(info.duration||+$('s').max),heat=info.heat||[],picks=[];
+  if(!d)return;
+  heat.slice().sort(function(a,b){return b.value-a.value}).some(function(h){
+    var s=Math.max(0,Math.min(d-n,Math.floor((h.start_time+h.end_time-n)/2)));
+    if(picks.every(function(p){return Math.abs(p[0]-s)>=n}))picks.push([s,Math.min(d,s+n),Math.round(h.value*100)]);
+    return picks.length==5});
+  if(!picks.length)for(var i=1;i<=5;i++){var s=Math.max(0,Math.floor(d*i/6-n/2));if(!picks.some(function(p){return p[0]==s}))picks.push([s,Math.min(d,s+n)])}
+  $('kind').textContent=heat.length?'🔥 Most replayed moments':info.done?'🎯 No replay data: evenly spread clips':'⚡ Quick picks (checking most replayed...)';
+  $('list').innerHTML='';
+  picks.forEach(function(c,i){
+    var row=document.createElement('div');row.className='clip';row.style.animationDelay=i*.08+'s';
+    row.innerHTML='<img src="https://i.ytimg.com/vi/'+id+'/mqdefault.jpg"><div><b>'+fmt(c[0])+' - '+fmt(c[1])+'</b><br>'+(c[2]?'🔥 '+c[2]+'%':'🎬 Clip '+(i+1))+'</div><button>▶</button>';
+    row.dataset.c=c[0]+','+c[1];
+    row.onclick=function(){row.classList.toggle('on')};
+    row.querySelector('button').onclick=function(e){e.stopPropagation();play(c[0],c[1])};
+    $('list').appendChild(row)})
+}
+function moments(v,info){info.done=true;real[v]=info;if(v===id&&!document.querySelector('.clip.on'))auto()}
+function rows(){return [].slice.call(document.querySelectorAll('.clip'))}
+function all_(){rows().forEach(function(r){r.classList.add('on')})}
+function surprise(){var r=rows();if(!r.length)return;var x=r[Math.floor(Math.random()*r.length)];r.forEach(function(y){y.classList.toggle('on',y===x)});x.querySelector('button').click()}
+function show(){$('st').textContent=fmt(+$('s').value);$('et').textContent=fmt(+$('e').value)}
+function slide(k){if(+$('s').value>+$('e').value)$(k=='s'?'e':'s').value=$(k).value;show();if(player&&player.seekTo)player.seekTo(+$(k).value,true)}
+function nudge(k,n){$(k).value=+$(k).value+n;slide(k)}
+function mark(k){if(player&&player.getCurrentTime){$(k).value=Math.floor(player.getCurrentTime());slide(k)}}
+function play(s,e){if(!player||!player.seekTo)return;clearInterval(stop);player.seekTo(s,true);player.playVideo();scrollTo({top:0,behavior:'smooth'});
+  stop=setInterval(function(){if(player.getCurrentTime()>=e){player.pauseVideo();clearInterval(stop)}},200)}
+function go(){
+  var c=mode=='auto'?rows().filter(function(r){return r.classList.contains('on')}).map(function(r){return r.dataset.c.split(',').map(Number)}):[[+$('s').value,+$('e').value]];
+  if(!id||!c.length||c[0][1]<=c[0][0]){status('Pick a clip first 👆',0,true);return}
+  $('go').disabled=true;if(player&&player.pauseVideo)player.pauseVideo();$('face').textContent='🚀';
+  Android.download(id,JSON.stringify(c),$('exact').checked)
+}
+function status(t,p,done){
+  $('msg').textContent=t;if(p>=0)$('bar').value=p;if(!done)return;
+  $('go').disabled=false;var ok=t.indexOf('Done')==0;$('face').textContent=ok?'🥳':'🎮';
+  if(ok)for(var i=0;i<40;i++){var b=document.createElement('i');b.className='bit';b.textContent=['🎉','⭐','🔥','🎮'][i%4];b.style.left=Math.random()*95+'vw';b.style.animationDelay=Math.random()*.6+'s';document.body.appendChild(b);setTimeout(function(x){x.remove()},3200,b)}
+}
+try{$('size').value=localStorage.size||30;mode=localStorage.mode||'auto'}catch(e){}
+setMode(mode);
+// cards rise in as they scroll into view
+var seen=new IntersectionObserver(function(l){l.forEach(function(x){if(x.isIntersecting)x.target.classList.add('seen')})});
+[].forEach.call(document.querySelectorAll('.card'),function(c,i){c.style.transitionDelay=i*.07+'s';seen.observe(c)});
+// floating bubbles
+for(var k=0;k<14;k++){var o=document.createElement('i'),z=6+Math.random()*16;o.className='orb';o.style.cssText='width:'+z+'px;height:'+z+'px;left:'+Math.random()*96+'vw;background:hsla('+Math.random()*360+',90%,65%,.45);animation-duration:'+(7+Math.random()*9)+'s;animation-delay:-'+Math.random()*9+'s';document.body.appendChild(o)}
+// ripple where you tap
+document.addEventListener('pointerdown',function(e){var r=document.createElement('i');r.className='ring';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';document.body.appendChild(r);setTimeout(function(){r.remove()},600)});
+</script></body></html>
