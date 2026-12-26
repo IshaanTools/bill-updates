@@ -51,6 +51,7 @@ button.wide{position:relative;overflow:hidden;background:linear-gradient(90deg,#
 <input id="stName" placeholder="New stereo client (friend's name)"><button class="wide" onclick="addStereo()">Add stereo client</button>
 <small>Send to</small><select id="stTo" onchange="showStereo()"></select><small id="carNow"></small>
 <input type="file" id="carFile" accept=".html,text/html"><button class="wide" onclick="carUpdate()">Send update to stereo</button><button class="r" onclick="removeStereo()">Remove this client</button></details>
+<details><summary>Clip Downloader update</summary><small>Choose clips-index.html. Installed apps pick it up the next time they open.</small><input type="file" id="clipFile" accept=".html,text/html"><button class="wide" onclick="clipsUpdate()">Publish to Clip Downloader</button></details>
 <h2>Clients</h2><input id="q" type="search" placeholder="Search clients" oninput="render()"><div id="list"></div>
 <div class="sheet" id="pv" hidden><div class="row"><div><b id="pvT"></b><small>Test copy, without the client's saved data</small></div><button onclick="closePv()">Close</button></div><iframe id="pvF" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"></iframe></div>
 <div id="modal"><div id="box"><b id="mT"></b><input id="mI"><button id="mOk">OK</button><button class="g" id="mNo">Cancel</button></div></div>
@@ -303,6 +304,21 @@ async function carUpdate(){
       await mustPut(dir+'update.json',JSON.stringify(j),'Car update '+(id||'mine'));
     }
     $('carFile').value='';toast('Update sent ✔ (live in about 10 min)');
+  }catch(e){toast('Error: '+e.message)}
+}
+async function clipsUpdate(){
+  const f=$('clipFile').files[0];
+  if(!cfg.token)return toast('Save GitHub settings first');
+  if(!f)return toast('Choose clips-index.html');
+  try{
+    const html=await f.text();
+    if(!html.includes('data-app="cdlClip"'))return toast('This is not the Clip Downloader file');
+    toast('Sending...');
+    const old=await gh('clips/update.json'),j=old?JSON.parse(dec(old.content)):{version:0};
+    j.version++;
+    await mustPut('clips/index.html',html,'Clip Downloader screen');
+    await mustPut('clips/update.json',JSON.stringify(j),'Clip Downloader update '+j.version);
+    $('clipFile').value='';toast('Update sent ✔ (live in about 10 min)');
   }catch(e){toast('Error: '+e.message)}
 }
 if(!cfg.token)$('setup').open=true;
