@@ -328,6 +328,44 @@ body.lite .rip{display:none}
 @keyframes cdL{from{opacity:0;transform:translateX(60px)}to{opacity:1;transform:none}}
 @keyframes cdR{from{opacity:0;transform:translateX(-60px)}to{opacity:1;transform:none}}
 @keyframes cdRip{from{opacity:.9;transform:scale(.3)}to{opacity:0;transform:scale(1.4)}}
+/* v4: rolling speedometers */
+.rs{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.rs em,.rs u{position:absolute;inset:0;text-decoration:none;box-sizing:border-box}
+.rs .n{position:relative;font-size:.24em;font-weight:700;text-align:center;line-height:1.1}
+.rs small{display:block;font-size:.25em;color:var(--ac)}
+.r1 em,.r2 em,.r9 em{border-radius:50%;background:conic-gradient(from 225deg,var(--ac) calc(var(--f)*270deg),rgba(255,255,255,.12) 0 270deg,transparent 0);-webkit-mask:radial-gradient(closest-side,transparent 82%,#000 83%)}
+.r2 em{-webkit-mask:none;transform:rotate(0);background:linear-gradient(to top,var(--ac) calc(var(--f)*100%),#0b1420 0);opacity:.5;border:.02em solid var(--ac)}
+.r9 em{background:repeating-conic-gradient(var(--ac) 0 4deg,transparent 0 10deg);-webkit-mask:radial-gradient(closest-side,transparent 70%,#000 71%);opacity:calc(.25 + var(--f));transform:rotate(calc(var(--f)*180deg))}
+.r3 u{display:flex;align-items:flex-end;gap:2%}
+.r3 s{flex:1;background:var(--ac);opacity:clamp(.12,calc((var(--f)*14 - var(--i))),1)}
+.r3 .n{align-self:flex-start;margin-right:auto}
+.r4 em{border:.008em dashed var(--ac);border-radius:50%;inset:6%}
+.r4 u{transform:rotate(calc(var(--f)*300deg - 150deg));transition:transform .3s}
+.r4 u::after{content:'';position:absolute;left:46%;top:2%;width:8%;height:8%;border-radius:50%;background:#fff;box-shadow:0 0 .06em .02em var(--ac)}
+.r5 em{top:auto;height:8%;border-radius:1em;background:var(--ac);transform-origin:left;transform:scaleX(var(--f));transition:transform .3s}
+.r5 u{border-bottom:.006em solid rgba(255,255,255,.4)}
+.r6 em,.r6 u{right:auto;width:5%;border-radius:1em;background:linear-gradient(to top,var(--ac) calc(var(--f)*100%),rgba(255,255,255,.12) 0)}
+.r6 u{left:auto;right:0}
+.r7 em{inset:15%;border:.02em solid var(--ac);transform:rotate(45deg);box-shadow:0 0 calc(var(--f)*.15em) var(--ac)}
+.r7 u{inset:8%;border:.006em solid rgba(255,255,255,.3);transform:rotate(calc(45deg + var(--f)*90deg));transition:transform .3s}
+.r8 em,.r8 u{inset:12%;border-radius:50%;border:.015em solid var(--ac);animation:cdWave 2s ease-out infinite}
+.r8 u{animation-delay:1s}
+@keyframes cdWave{from{transform:scale(.7);opacity:1}to{transform:scale(1.2);opacity:0}}
+/* Ishan card designs */
+#card:not(.cd0) .dc{display:none}
+#card:not(.cd0)::before{content:'';position:absolute;inset:-30%;pointer-events:none;animation:cdDrift 14s ease-in-out infinite alternate}
+#card.cd1{background:#031018}#card.cd1::before{background:radial-gradient(circle at 30% 30%,#10d9a055,transparent 35%),radial-gradient(circle at 70% 60%,#7b4dff66,transparent 38%)}
+#card.cd2{background:#14042b}#card.cd2::before{background:repeating-linear-gradient(90deg,#ff2bd633 0 2px,transparent 2px 60px),repeating-linear-gradient(0deg,#00e5ff33 0 2px,transparent 2px 60px)}
+#card.cd3{background:#100c04;box-shadow:inset 0 0 0 3px #d4af37}#card.cd3::before{background:linear-gradient(115deg,transparent 42%,#d4af3744 50%,transparent 58%)}
+#card.cd4{background:#04233a}#card.cd4::before{background:repeating-radial-gradient(circle at 50% 100%,#3fc8ff2e 0 14px,transparent 15px 52px)}
+#card.cd5{background:#0c0c0d}#card.cd5::before{background:repeating-linear-gradient(45deg,#ffffff0c 0 8px,transparent 8px 16px),linear-gradient(100deg,transparent 45%,#e1061a66 50%,transparent 55%)}
+#card.cd6{background:linear-gradient(#24104a,#c2415a 65%,#f59e42)}#card.cd6::before{background:radial-gradient(circle at 50% 68%,#ffd76a88,transparent 22%)}
+@keyframes cdDrift{from{transform:translate(-8%,-4%)}to{transform:translate(8%,4%)}}
+#card:not(.edit) .ie>*{animation:cdUp .6s ease-out both}
+#card:not(.edit) .ie:nth-child(even)>*{animation-delay:.15s}
+#card:not(.edit) .ie>img{animation:cdFloat 4s ease-in-out infinite alternate}
+@keyframes cdFloat{from{transform:translateY(-4px)}to{transform:translateY(4px)}}
+body.lite #card::before,body.lite .r8 em,body.lite .r8 u{animation:none}
 </style>
 </head>
 <body>
@@ -771,6 +809,17 @@ const SPDS=[
   b(){const c=CYD();
    return'<div class="tl" style="border-color:'+c+';box-shadow:0 0 .03em '+c+'"><div class="tn">'+iodo('sp',SPM)+'</div><div class="tu" style="color:'+ACC()+'">'+UN()+'</div><div class="pt"><i id="mb" style="background:'+c+'"></i></div></div>'},
   u(f){bar(f)}}];
+
+/* ---------- 9 rolling speedometers: all driven by one CSS value, --f (0 to 1) ---------- */
+[['Halo ring','r1',1],['Tank gauge','r2',1],['Turbo bars','r3',.7],['Orbit','r4',1],['Horizon','r5',.62],['Twin rails','r6',.7],['Diamond','r7',1],['Pulse','r8',1],['Sunburst','r9',1]].forEach(x=>SPDS.push({n:'Rolling: '+x[0],w:48,a:x[2],
+ b(){let b='';if(x[1]==='r3')for(let i=0;i<14;i++)b+='<s style="--i:'+i+';height:'+(20+i*5)+'%"></s>';
+  return'<div class="rs '+x[1]+'" id="rs" style="--f:0"><em></em><u>'+b+'</u><div class="n">'+iodo('sp',SPM)+'<small>'+UN()+'</small></div></div>'},
+ u(f){const e=document.getElementById('rs');if(e)e.style.setProperty('--f',f.toFixed(3))}}));
+/* ---------- Ishan card designs: name, speedometer, clock ---------- */
+const CDS=[['Original'],['Aurora',0,6],['Synthwave',4,4],['Royal gold',1,7],['Ocean',7,6],['Carbon racer',2,5],['Sunset drive',8,7]];
+(function(){const b=document.createElement('button'),show=()=>{b.textContent='Card design: '+CDS[S.cd||0][0]+' (tap to change)'};
+ b.onclick=()=>{S.cd=((S.cd||0)+1)%CDS.length;const d=CDS[S.cd];if(d[1]!=null){S.d=ISH;S.sm=SPDS.length-9+d[1];S.cs=d[2]}save();apply();buildCard();mount();show()};
+ show();const a=document.getElementById('ind');a.parentNode.insertBefore(b,a)})();
 /* ---------- clock styles (Ishan card) ---------- */
 const CKC=[];
 const ckSet=(id,v,k)=>{if(CKC[k]===v)return;CKC[k]=v;const e=document.getElementById(id);if(e)e.textContent=v};
@@ -810,7 +859,7 @@ function place(e,id){const L=lay(id),d=dOf(id);if(!d)return;e.style.left=L.x+'%'
 function selMark(){const l=document.querySelectorAll('#card .ie');for(let i=0;i<l.length;i++)l[i].classList.toggle('sel',l[i].getAttribute('data-id')===SEL)}
 function buildCard(){const c=document.getElementById('card');if(!c)return;
  c.innerHTML='<div class="dc dcf"></div><div class="dc dc1"></div><div class="dc dc2"></div><div class="dc dc3"></div><div class="dc dc4"></div>';
- c.className=(EDIT?'edit':'')+(S.nd?' nodc':'');CKC.length=0;
+ c.className=(EDIT?'edit':'')+(S.nd?' nodc':'')+' cd'+(S.cd||0);CKC.length=0;
  ALL().forEach(d=>{const e=document.createElement('div');e.className='ie';e.id='e-'+d.id;e.setAttribute('data-id',d.id);
   if(d.t==='img'||d.t==='pic'){const im=document.createElement('img');im.src=d.t==='img'?(picGet('logo')||'img/logo.png'):(picGet(d.id)||'img/logo.png');im.alt='';im.draggable=false;e.appendChild(im);if(d.t==='pic')e.className+=' pic'}
   else if(d.t==='txt'){if(d.lab)e.setAttribute('data-lab','1');fillText(e,tx(d.id))}
