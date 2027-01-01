@@ -30,11 +30,28 @@ summary{font-weight:600;cursor:pointer}details[open]>div{animation:in calc(.4s*v
 .sw{width:30px;height:30px;border-radius:50%;padding:0;margin:8px 8px 0 0}.sw.sel{outline:2px solid var(--tx);outline-offset:2px}
 body.compact .clip img{display:none}body.compact .clip{padding:6px 10px}
 body.still *,body.still *:after{animation:none!important;transition:none!important}
+/* interactions */
+.search{display:flex;gap:8px}.search input{transition:width .45s cubic-bezier(.16,1,.3,1),opacity .3s,padding .45s}.search button{margin:0;flex:none;width:48px;height:48px;border-radius:24px}
+body.fx-search .search:not(.open) input{width:0;opacity:0;padding-left:0;padding-right:0;border-color:transparent}
+.skel{height:68px;margin-top:8px;border-radius:12px;background:linear-gradient(100deg,var(--in) 30%,var(--line) 50%,var(--in) 70%);background-size:300% 100%;animation:sk 1.2s linear infinite}@keyframes sk{from{background-position:100% 0}to{background-position:0 0}}
+body.no-skel .skel{display:none}
+.tabs{position:relative;display:flex;background:var(--in);border-radius:30px;padding:4px;margin-bottom:10px}.tabs button{flex:1;margin:0;border:0;background:none;position:relative;border-radius:30px}.tabs button.sel{color:#16120a;font-weight:600}
+#pill{position:absolute;left:4px;top:4px;bottom:4px;width:calc(50% - 4px);background:var(--a);border-radius:30px;transition:transform .45s cubic-bezier(.34,1.4,.5,1)}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:13px;background:var(--line);position:relative;vertical-align:middle;margin-right:8px;transition:background .25s}
+input[type=checkbox]:after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:10px;background:#fff;transition:left .3s cubic-bezier(.34,1.5,.5,1),width .15s}
+input[type=checkbox]:checked{background:var(--a)}input[type=checkbox]:checked:after{left:21px}
+body.fx-squash input[type=checkbox]:active:after{width:27px}body.fx-squash input[type=checkbox]:checked:active:after{left:14px}
+button{position:relative;overflow:hidden;touch-action:manipulation}.origin{position:absolute;border-radius:50%;background:currentColor;opacity:.25;pointer-events:none;transform:scale(0);animation:org .55s ease-out forwards}@keyframes org{to{transform:scale(1);opacity:0}}
+#go span{position:relative}#fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#0004;transition:width .3s}#go.hold #fill{width:100%;transition:width var(--hold) linear}
+#go.busy{border-radius:40px;opacity:1}progress{display:none}body.no-morph progress{display:block}body.no-morph #fill{display:none}
+body.glow .card{box-shadow:0 0 22px -8px var(--a)}body.aurora{background-image:radial-gradient(circle at 10% 0,color-mix(in srgb,var(--a) 28%,transparent),transparent 55%)}body.dots{background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:18px 18px}
+body.grid #list{display:grid;grid-template-columns:1fr 1fr;gap:8px}body.grid .clip{flex-direction:column;margin:0;text-align:center}body.grid .clip img{width:100%}
+.clip img{width:var(--thumb,84px)}body.grid .clip img{width:100%}
 </style></head><body>
-<h2><span id="face">✂</span> Clip Downloader</h2>
-<div class="card"><input type="text" id="url" placeholder="Paste YouTube link" oninput="load()"><button class="main" onclick="$('url').value=Android.paste();load()">Paste &amp; Go</button></div>
+<h2><span id="face">✂</span> <span id="title">Clip Downloader</span></h2>
+<div class="card"><div class="search" id="search"><button id="mag" aria-label="Search">&#128269;</button><input type="text" id="url" placeholder="Paste YouTube link" oninput="load()"></div><button class="main" onclick="$('url').value=Android.paste();$('search').classList.add('open');load()">Paste &amp; Go</button></div>
 <div class="video"><div id="player"></div></div>
-<div class="card"><button onclick="setMode('auto')" id="ba">Auto</button><button onclick="setMode('manual')" id="bm">Manual</button>
+<div class="card"><div class="tabs"><i id="pill"></i><button onclick="setMode('auto')" id="ba">Auto</button><button onclick="setMode('manual')" id="bm">Manual</button></div>
 <select id="size" onchange="keep();auto()"><option value="15">15 sec clips</option><option value="30" selected>30 sec clips</option><option value="60">60 sec clips</option></select></div>
 <div class="card" id="auto"><b id="kind">Paste a link to see clips</b><br><button onclick="all_()">Select all</button><button onclick="surprise()">Surprise me</button><div style="margin-top:8px">How many clips: <b id="cv">5</b><input type="range" id="count" min="1" max="50" value="5" oninput="chosen=id;$('cv').textContent=this.value" onchange="auto()"></div><div id="list"></div></div>
 <div class="card" id="manual">
@@ -44,7 +61,7 @@ End <b id="et">0:00</b><input type="range" id="e" max="0" value="0" oninput="sli
 <button onclick="nudge('e',-1)">-1s</button><button onclick="nudge('e',1)">+1s</button><button onclick="mark('e')">Now</button>
 <button class="main" onclick="play(+$('s').value,+$('e').value)">Play clip</button></div>
 <div class="card"><select id="q"><option value="720">720p (sabse smooth)</option><option value="1080" selected>1080p (recommended)</option><option value="2160">Max / 4K (lag ho sakta hai)</option></select><br><br>
-<label><input type="checkbox" id="exact"> Exact cut (slower)</label><button class="main" id="go" onclick="go()">Download</button>
+<label><input type="checkbox" id="exact"> Exact cut (slower)</label><button class="main" id="go"><i id="fill"></i><span id="gt">Download</span></button>
 <progress id="bar" max="100" value="0"></progress><div id="msg"></div></div>
 <p style="text-align:center;opacity:.6">Made By CoreXIshaan</p>
 <script src="https://www.youtube.com/iframe_api"></script>
@@ -54,12 +71,12 @@ try{Object.assign(P,JSON.parse(localStorage.ui||'{}'))}catch(e){}
 var chosen,player,id,poll,stop,mode='auto',real={},$=function(x){return document.getElementById(x)};
 function fmt(t){var m=Math.floor(t/60),x=t%60;return m+':'+(x<10?'0':'')+x}
 function keep(){try{localStorage.mode=mode;localStorage.size=$('size').value}catch(e){}}
-function setMode(m){mode=m;$('auto').hidden=m!='auto';$('manual').hidden=m!='manual';$('ba').style.background=m=='auto'?'var(--a)':'';$('bm').style.background=m=='manual'?'var(--a)':'';keep()}
+function setMode(m){mode=m;$('auto').hidden=m!='auto';$('manual').hidden=m!='manual';$('pill').style.transform=m=='auto'?'none':'translateX(100%)';$('ba').classList.toggle('sel',m=='auto');$('bm').classList.toggle('sel',m=='manual');keep()}
 function load(){
   var m=$('url').value.match(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/);
   if(!m||m[1]===id)return;
   if(!window.YT||!YT.Player){setTimeout(load,300);return}
-  id=m[1];clearInterval(poll);$('s').max=$('e').max=0;show();$('list').innerHTML='';$('kind').textContent='Loading clips...';
+  id=m[1];clearInterval(poll);$('s').max=$('e').max=0;show();$('list').innerHTML=Array(5).join('<div class="skel"></div>');$('kind').textContent='Loading clips...';
   if(player)player.cueVideoById(id);else player=new YT.Player('player',{videoId:id,playerVars:{playsinline:1,rel:0}});
   Android.moments(id);
   poll=setInterval(function(){
@@ -149,6 +166,46 @@ function apply(){
 }
 panel.addEventListener('change',function(e){var k=e.target.dataset.k;if(!k)return;P[k]=e.target.type=='checkbox'?e.target.checked:e.target.value;apply();if(k=='pad'||k=='sort')auto()});
 $('reset').onclick=function(){try{localStorage.removeItem('ui')}catch(e){}location.reload()};
+apply();
+// interactions and extra options
+var D={hold:700,title:'Clip Downloader',bgfx:'none',thumb:84,font:'system-ui',glow:false,grid:false,search:true,skel:true,squash:true,origin:true,morph:true};
+for(var key in D)if(P[key]===undefined)P[key]=D[key];
+var extra=document.createElement('div');
+extra.innerHTML='<label>Custom colour <input type="color" data-k="accent"></label><label>App title<input type="text" data-k="title" maxlength="24"></label>'
++sel('bgfx','Background',[['none','Plain'],['aurora','Soft glow'],['dots','Dotted']])
++sel('font','Font',[['system-ui','Default'],['serif','Serif'],['monospace','Mono'],['cursive','Handwritten']])
++sel('thumb','Thumbnail size',[[60,'Small'],[84,'Medium'],[120,'Large']])
++sel('hold','Hold to download',[[0,'Off, just tap'],[400,'Short'],[700,'Normal'],[1200,'Long']])
++box('glow','Card glow')+box('grid','Two column clips')+box('search','Search expand')+box('skel','Skeleton loading')+box('squash','Toggle squash')+box('origin','Origin-aware buttons')+box('morph','Button turns into progress');
+panel.lastElementChild.insertBefore(extra,$('reset'));
+var oldApply=apply;
+apply=function(){
+  oldApply();var b=document.body,c=b.classList;
+  c.toggle('glow',P.glow);c.toggle('grid',P.grid);c.toggle('aurora',P.bgfx=='aurora');c.toggle('dots',P.bgfx=='dots');
+  c.toggle('fx-search',P.search);c.toggle('no-skel',!P.skel);c.toggle('fx-squash',P.squash);c.toggle('no-morph',!P.morph);
+  b.style.fontFamily=P.font;b.style.setProperty('--thumb',P.thumb+'px');b.style.setProperty('--hold',P.hold+'ms');
+  $('title').textContent=P.title;idle();
+};
+var running=false,holdTimer;
+function idle(){if(!running){$('gt').textContent=+P.hold?'Hold to download':'Download';$('fill').style.width=''}}
+var baseStatus=status;
+status=function(t,p,done){
+  baseStatus(t,p,done);
+  if(done){running=false;$('go').classList.remove('busy');$('fill').style.width='';$('gt').textContent=t.indexOf('Done')==0?'✓ Saved':'Try again';setTimeout(idle,2500)}
+  else{running=true;$('go').classList.add('busy');if(P.morph){$('fill').style.width=Math.max(0,p)+'%';$('gt').textContent=p>0?Math.round(p)+'%':'Starting...'}}
+};
+function release(){clearTimeout(holdTimer);$('go').classList.remove('hold');idle()}
+$('go').addEventListener('pointerdown',function(){if(!+P.hold||$('go').disabled)return;$('go').classList.add('hold');$('gt').textContent='Keep holding...';holdTimer=setTimeout(function(){$('go').classList.remove('hold');go()},+P.hold)});
+['pointerup','pointerleave','pointercancel'].forEach(function(n){$('go').addEventListener(n,function(){if($('go').classList.contains('hold'))release()})});
+$('go').addEventListener('click',function(){if(!+P.hold)go()});
+$('go').oncontextmenu=function(e){e.preventDefault()};
+$('mag').onclick=function(){if($('search').classList.toggle('open'))$('url').focus()};
+$('url').addEventListener('focus',function(){$('search').classList.add('open')});
+document.addEventListener('pointerdown',function(e){
+  var b=e.target.closest('button');if(!P.origin||!b||b.disabled)return;
+  var r=b.getBoundingClientRect(),z=+P.zoom||1,d=Math.max(r.width,r.height)*2.2,x=document.createElement('i');x.className='origin';
+  x.style.width=x.style.height=d/z+'px';x.style.left=(e.clientX-r.left-d/2)/z+'px';x.style.top=(e.clientY-r.top-d/2)/z+'px';
+  b.appendChild(x);setTimeout(function(){x.remove()},600)});
 apply();
 // cards rise in as they scroll into view
 var seen=new IntersectionObserver(function(l){l.forEach(function(x){if(x.isIntersecting)x.target.classList.add('seen')})});
